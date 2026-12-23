@@ -262,3 +262,25 @@ test('lo fijo va delante: lo consultado no cambia lo que el modelo ya había le�
   await ollama.responder(contexto, 'm');
   assert.deepEqual(enviados.at(-1).slice(0, leido.length), leido);
 });
+
+test('el portal enseña el cuerpo diseñado y nada más de su carpeta', async (t) => {
+  assert.equal(c.nuevaFicha({ nombre: 'Tester' }).diseno, 'tester');
+  assert.equal(c.nuevaFicha({ nombre: 'Tester', diseno: '' }).diseno, '');
+  const ficha = c.nuevaFicha({ nombre: 'Pipo' });
+  assert.equal(c.editarFicha(ficha, { diseno: '../datos' }).diseno, '');
+  assert.equal(c.editarFicha(ficha, { diseno: 'tester' }).diseno, 'tester');
+
+  const app = crearApp({ datos: tmpdir(), cerebro: crearCerebro() });
+  await new Promise((ok) => app.listen(0, '127.0.0.1', ok));
+  t.after(() => {
+    app.closeAllConnections();
+    app.close();
+  });
+  const pedir = (ruta) => fetch(`http://127.0.0.1:${app.address().port}${ruta}`);
+  for (const archivo of ['visor.html', 'visor.js', 'visor-datos.js', 'cableado.svg', 'stl/chasis.stl']) {
+    assert.equal((await pedir(`/cuerpos/tester/${archivo}`)).status, 200, archivo);
+  }
+  for (const ruta of ['cuerpos/tester/cuerpo.py', 'cuerpos/tester/stl/..%2f..%2fREADME.md', 'cuerpos/tester/stl/no.stl', 'cuerpos/otro/visor.html']) {
+    assert.equal((await pedir(`/${ruta}`)).status, 404, ruta);
+  }
+});

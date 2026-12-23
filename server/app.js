@@ -14,6 +14,9 @@ const WEB = {
   '/app.js': ['app.js', 'text/javascript'],
   '/estilos.css': ['estilos.css', 'text/css'],
 };
+/** Del cuerpo diseñado solo se sirven el visor y las piezas. */
+const CUERPO = /^\/cuerpos\/([a-z0-9-]+)\/(visor\.html|visor\.js|visor-datos\.js|cableado\.svg|stl\/[a-z_]+\.stl)$/;
+const TIPOS = { html: 'text/html', js: 'text/javascript', svg: 'image/svg+xml', stl: 'model/stl' };
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 async function cuerpoCrudo(req, max) {
@@ -171,7 +174,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       return { texto: await voz.transcribir(await cuerpoCrudo(req, 5_000_000)) };
     }
     if (recurso === 'estado' && get && !id) {
-      return { voz: await voz.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, margen: c.MARGEN };
+      return { voz: await voz.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, disenos: c.DISENOS, margen: c.MARGEN };
     }
     if (recurso === 'bots' && !id) {
       if (get) return almacen.listar();
@@ -217,6 +220,12 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       if (req.method === 'GET' && Object.hasOwn(WEB, ruta)) {
         const [archivo, tipo] = WEB[ruta];
         return enviar(200, tipo, await readFile(new URL(`../web/${archivo}`, import.meta.url)));
+      }
+      const pieza = req.method === 'GET' && ruta.match(CUERPO);
+      if (pieza && c.DISENOS.includes(pieza[1])) {
+        const archivo = new URL(`../cuerpos/${pieza[1]}/${pieza[2]}`, import.meta.url);
+        const contenido = await readFile(archivo).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+        if (contenido) return enviar(200, TIPOS[pieza[2].split('.').pop()], contenido);
       }
       json(404, { error: 'No existe.' });
     } catch (error) {

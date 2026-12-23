@@ -102,6 +102,10 @@ li.mundo { align-self: center; color: var(--suave); font-style: italic; }
 .lista.alta { max-height: 520px; }
 .lista a { color: var(--acento); }
 
+#visor { display: block; width: 100%; height: max(560px, calc(100vh - 130px)); border: 1px solid var(--linea); border-radius: 14px; }
+#cableado { margin-top: 16px; }
+#cableado img { display: block; width: 100%; height: auto; border-radius: 8px; }
+
 #cuarto { position: relative; height: 300px; border: 2px solid var(--linea); border-radius: 14px; }
 .sitio { position: absolute; font-size: 12px; color: var(--suave); background: var(--tinte); display: flex; align-items: center; justify-content: center; border-radius: 6px; }
 .sitio.ventana { top: 0; left: 35%; width: 30%; height: 24px; }

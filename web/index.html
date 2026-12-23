@@ -13,6 +13,7 @@
     <button id="nuevo" type="button">Nuevo bot</button>
     <nav>
       <button type="button" data-sala="taller">Taller</button>
+      <button type="button" data-sala="cuerpo">Cuerpo</button>
       <button type="button" data-sala="aula">Aula</button>
       <button type="button" data-sala="biblioteca">Biblioteca</button>
       <button type="button" data-sala="mundo">Mundo</button>
@@ -43,6 +44,7 @@
         </fieldset>
         <fieldset id="f-rasgos"><legend>Carácter de partida</legend></fieldset>
         <fieldset id="f-cuerpo"><legend>Cuerpo</legend></fieldset>
+        <label>Cuerpo para imprimir <select name="diseno"><option value="">Ninguno</option></select></label>
         <p class="nota">Con internet puede consultar Wikipedia cuando le preguntes. El tema sale de tu PC y puede traer contenido para adultos.</p>
         <label>Reglas que nunca rompe (una por línea)
           <textarea name="reglas" rows="4"></textarea>
@@ -55,6 +57,16 @@
           <span id="guardado" role="status"></span>
         </div>
       </form>
+    </section>
+
+    <section id="cuerpo" hidden>
+      <p id="sin-diseno" class="tarjeta">Este bot aún no tiene un cuerpo diseñado. Puedes elegir uno en el Taller.</p>
+      <iframe id="visor" title="Cuerpo en 3D" hidden></iframe>
+      <div id="cableado" class="tarjeta" hidden>
+        <h2>Cableado</h2>
+        <p class="nota">Pulsa el esquema para verlo a tamaño completo.</p>
+        <a target="_blank"><img alt="Esquema de cableado: batería, placas, motores, servos y pantallas"></a>
+      </div>
     </section>
 
     <section id="aula" class="dos" hidden>

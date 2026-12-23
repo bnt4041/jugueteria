@@ -51,6 +51,11 @@ adelanta al modelo al abrir el bot y después de cada turno. El modelo no vuelve
 coincide con la vez anterior: por eso lo fijo va delante y lo consultado, junto a la pregunta.
 El modelo se queda cargado (unos 3 GB de memoria).
 
+## Cuerpos de verdad
+
+[Tester](cuerpos/tester/README.md) tiene un cuerpo con ruedas para imprimir en una Bambu Lab A1 mini:
+piezas, lista de la compra, montaje y un visor 3D.
+
 ## Cómo cambia el carácter
 
 - Premiar o corregir mueve el rasgo que se notó en la respuesta, y se puede deshacer.

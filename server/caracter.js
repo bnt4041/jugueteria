@@ -5,6 +5,8 @@ import { COMPONENTES, DE_SERIE } from './cuerpo.js';
 export const RASGOS = { curiosidad: 'Curiosidad', timidez: 'Timidez', humor: 'Humor', carino: 'Cariño' };
 export const EMOCIONES = ['tranquilo', 'curioso', 'alegre', 'timido', 'triste', 'sorprendido', 'cansado'];
 export const FORMAS = ['ovalados', 'redondos', 'cuadrados'];
+/** Cuerpos diseñados para imprimir: cada uno es una carpeta de cuerpos/. */
+export const DISENOS = ['tester'];
 /** Lo máximo que la experiencia puede alejar un rasgo de su valor de partida. */
 export const MARGEN = 25;
 
@@ -55,6 +57,12 @@ function vozDesde(entrada = {}, previa = { hablante: 1, tono: 1.15 }) {
   };
 }
 
+/** Sin elegir nada, un bot que se llama como un diseño se queda con él. */
+function disenoDesde(entrada, previo) {
+  return entrada === '' || DISENOS.includes(entrada) ? entrada : previo;
+}
+const disenoPorNombre = (nombre) => DISENOS.find((d) => d === String(nombre ?? '').trim().toLowerCase()) ?? '';
+
 const contextoDesde = (valor) => String(valor ?? '').trim().slice(0, 2000);
 
 /** Rellena lo que les falta a las fichas creadas con versiones anteriores. */
@@ -62,6 +70,7 @@ export function completar(ficha) {
   ficha.voz ??= vozDesde();
   ficha.contexto ??= '';
   ficha.documentos ??= [];
+  ficha.diseno ??= disenoPorNombre(ficha.nombre);
   ficha.cuerpo = cuerpoDesde({}, ficha.cuerpo);
   return ficha;
 }
@@ -84,6 +93,7 @@ export function nuevaFicha(datos = {}) {
     reglas: reglasDesde(datos.reglas, ['No inventes cosas que no has percibido.', 'Habla con amabilidad.']),
     cuerpo: cuerpoDesde(datos.cuerpo),
     voz: vozDesde(datos.voz),
+    diseno: disenoDesde(datos.diseno, disenoPorNombre(datos.nombre)),
     contexto: contextoDesde(datos.contexto),
     documentos: [],
     recuerdos: [],
@@ -105,6 +115,7 @@ export function editarFicha(ficha, datos = {}) {
   if (datos.reglas !== undefined) ficha.reglas = reglasDesde(datos.reglas, ficha.reglas);
   if (datos.cuerpo !== undefined) ficha.cuerpo = cuerpoDesde(datos.cuerpo, ficha.cuerpo);
   if (datos.voz !== undefined) ficha.voz = vozDesde(datos.voz, ficha.voz);
+  if (datos.diseno !== undefined) ficha.diseno = disenoDesde(datos.diseno, ficha.diseno);
   if (datos.contexto !== undefined) ficha.contexto = contextoDesde(datos.contexto);
   return ficha;
 }

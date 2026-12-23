@@ -372,6 +372,28 @@ function pintarMundo() {
   }));
 }
 
+/** El visor 3D del bot, con sus ojos de ahora en las pantallas. */
+function pintarCuerpo() {
+  const visor = $('#visor');
+  $('#sin-diseno').hidden = Boolean(bot.diseno);
+  visor.hidden = !bot.diseno;
+  $('#cableado').hidden = !bot.diseno;
+  if (!bot.diseno) return;
+  const esquema = `/cuerpos/${bot.diseno}/cableado.svg`;
+  if ($('#cableado img').getAttribute('src') !== esquema) {
+    $('#cableado img').src = esquema;
+    $('#cableado a').href = esquema;
+  }
+  const ruta = `/cuerpos/${bot.diseno}/visor.html`;
+  if (visor.getAttribute('src') !== ruta) visor.src = ruta; // al cargar se le mandan los ojos
+  else mandarOjos();
+}
+
+function mandarOjos() {
+  if (bot) $('#visor').contentWindow?.postMessage({ ojos: { ...bot.ojos, emocion: emocionActual() } }, location.origin);
+}
+$('#visor').addEventListener('load', mandarOjos);
+
 function pintar() {
   for (const s of $$('main section')) s.hidden = s.id !== sala;
   for (const b of $$('nav button')) {
@@ -385,6 +407,7 @@ function pintar() {
   if (sala === 'aula') pintarAula();
   if (sala === 'biblioteca') pintarBiblioteca();
   if (sala === 'mundo') pintarMundo();
+  if (sala === 'cuerpo') pintarCuerpo();
 }
 
 // --- Taller ----------------------------------------------------------------
@@ -397,6 +420,7 @@ function rellenarTaller() {
   f.forma.value = bot?.ojos.forma ?? info.formas[0];
   f.color.value = bot?.ojos.color ?? '#1f2a37';
   f.hablante.value = bot?.voz.hablante ?? 1;
+  f.diseno.value = bot?.diseno ?? '';
   f.tono.value = bot?.voz.tono ?? 1.15;
   f.reglas.value = (bot?.reglas ?? REGLAS).join('\n');
   f.contexto.value = bot?.contexto ?? '';
@@ -409,6 +433,7 @@ function rellenarTaller() {
 
 function prepararTaller() {
   $('#ficha').elements.forma.append(...info.formas.map((x) => el('option', { value: x, textContent: x })));
+  $('#ficha').elements.diseno.append(...info.disenos.map((x) => el('option', { value: x, textContent: x[0].toUpperCase() + x.slice(1) })));
   for (const [id, nombre] of Object.entries(info.rasgos)) {
     const rango = el('input', { type: 'range', name: `r-${id}`, min: 0, max: 100, value: 50 });
     const cifra = el('output', { value: '50' });
@@ -432,6 +457,7 @@ $('#ficha').onsubmit = async (e) => {
     cuerpo: Object.fromEntries(Object.keys(info.componentes).map((id) => [id, f[`c-${id}`].checked])),
     reglas: f.reglas.value.split('\n'),
     contexto: f.contexto.value,
+    diseno: f.diseno.value,
   };
   $('#guardado').textContent = '';
   const bien = await hacer(async () => {
