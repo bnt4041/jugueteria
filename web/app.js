@@ -9,6 +9,9 @@ let fase = null; // { texto, desde }: qué está haciendo el bot ahora mismo
 let enEspera = null; // mensaje enviado que aún no tiene respuesta
 let micro = null; // conversación por voz en marcha
 let audio = null; // lo que está sonando
+let parcial = ''; // lo que lleva dicho la respuesta que está llegando
+// Las frases se dicen en orden según llegan. Cambiar de tanda descarta las que queden.
+const voz = { tanda: 0, pendientes: 0, cola: Promise.resolve() };
 
 /** Crea elementos sin innerHTML: lo que escriben personas y modelos es solo texto. */
 function el(etiqueta, props = {}, ...hijos) {
@@ -35,6 +38,24 @@ async function api(ruta, datos, method = datos ? 'POST' : 'GET') {
 function mostrarError(mensaje) {
   $('#error').textContent = mensaje;
   $('#error').hidden = !mensaje;
+}
+
+/** Como api(), pero la respuesta llega a trozos: una línea por frase y otra con la ficha. */
+async function aTrozos(ruta, datos, alLlegar) {
+  const r = await pedir(ruta, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' },
+    body: JSON.stringify(datos),
+  });
+  const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let resto = '';
+  for (;;) {
+    const { value, done } = await lector.read();
+    if (done) return;
+    const lineas = (resto + value).split('\n');
+    resto = lineas.pop();
+    for (const linea of lineas) if (linea) alLlegar(JSON.parse(linea));
+  }
 }
 
 // --- Estado visible --------------------------------------------------------
@@ -72,71 +93,94 @@ async function hacer(fn, texto) {
   } finally {
     ocupado = false;
     enEspera = null;
-    if (texto) ponerFase(null);
+    parcial = '';
+    // Puede seguir hablando aunque ya haya terminado de pensar.
+    if (texto) ponerFase(voz.pendientes ? `${bot.nombre} está hablando…` : null);
     pintar();
   }
 }
 
 const accion = (nombre, datos, texto) => hacer(async () => { bot = await api(`bots/${bot.id}/${nombre}`, datos); }, texto);
 
-/** Decir algo o lanzar un suceso: piensa, pinta la respuesta y la dice en voz alta. */
+/** Decir algo o lanzar un suceso: cada frase se ve y se oye en cuanto llega. */
 async function turno(nombre, datos) {
   if (ocupado) return false;
   callar();
+  const { tanda } = voz;
   enEspera = datos.texto ?? null;
-  const antes = bot.charla.at(-1)?.id;
-  const bien = await accion(nombre, datos, `${bot.nombre} está pensando…`);
-  const ultimo = bot.charla.at(-1);
-  if (bien && ultimo?.quien === 'bot' && ultimo.id !== antes) await decirEnVoz(ultimo);
+  const conVoz = $('#altavoz-pc').checked && info.voz.hablar;
+  const bien = await hacer(async () => {
+    let ficha;
+    await aTrozos(`bots/${bot.id}/${nombre}`, { ...datos, voz: conVoz }, (llega) => {
+      if (llega.error) throw new Error(llega.error);
+      if (llega.fin) {
+        ficha = llega.fin;
+        return;
+      }
+      parcial = `${parcial} ${llega.frase}`.trim();
+      if (llega.aviso) mostrarError(llega.aviso);
+      if (tanda === voz.tanda) encolar(llega);
+      pintar();
+    });
+    if (!ficha) throw new Error('La respuesta se ha cortado.');
+    bot = ficha;
+  }, `${bot.nombre} está pensando…`);
+  await voz.cola;
   return bien;
 }
 
 // --- Voz -------------------------------------------------------------------
 
 function callar() {
+  voz.tanda++;
   audio?.pause();
   audio?.dispatchEvent(new Event('ended'));
   speechSynthesis.cancel();
 }
 
-async function decirEnVoz(mensaje) {
-  if (!$('#altavoz-pc').checked || mensaje.sinVoz) return;
-  const terminado = (nodo) => new Promise((ok) => {
-    nodo.addEventListener('ended', ok, { once: true });
-    nodo.addEventListener('error', ok, { once: true });
-  });
-  try {
-    if (info.voz.hablar) {
-      ponerFase('Preparando la voz…');
-      const r = await pedir(`bots/${bot.id}/decir`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ mensaje: mensaje.id }),
-      });
-      audio = new Audio(URL.createObjectURL(await r.blob()));
-      audio.preservesPitch = false; // acelerar también sube el tono: voz de juguete
-      audio.playbackRate = bot.voz.tono;
-      const fin = terminado(audio);
-      await audio.play();
-      ponerFase(`${bot.nombre} está hablando…`);
-      document.body.classList.replace('pensando', 'hablando');
-      await fin;
-      URL.revokeObjectURL(audio.src);
-    } else {
-      // Sin Piper: solo voces instaladas en el PC, para que el texto no salga de él.
-      const voz = speechSynthesis.getVoices().find((v) => v.localService && v.lang.startsWith('es'));
-      if (!voz) return;
-      const frase = Object.assign(new SpeechSynthesisUtterance(mensaje.texto), { voice: voz, pitch: bot.voz.tono });
-      await new Promise((ok) => {
-        frase.onend = frase.onerror = ok;
-        speechSynthesis.speak(frase);
-      });
-    }
-  } catch (error) {
-    mostrarError(error.message);
-  } finally {
-    document.body.classList.remove('hablando');
-    ponerFase(null);
+function encolar(llega) {
+  const { tanda } = voz;
+  voz.pendientes++;
+  voz.cola = voz.cola
+    .then(() => (tanda === voz.tanda ? sonar(llega) : null))
+    .catch((error) => mostrarError(error.message))
+    .finally(() => {
+      if (--voz.pendientes) return;
+      document.body.classList.remove('hablando');
+      ponerFase(ocupado ? `${bot.nombre} está pensando…` : null);
+    });
+}
+
+function hablandoYa() {
+  ponerFase(`${bot.nombre} está hablando…`);
+  document.body.classList.add('hablando');
+}
+
+async function sonar({ frase, audio: datos }) {
+  if (!$('#altavoz-pc').checked || !bot.cuerpo.altavoz) return;
+  if (datos) {
+    const bytes = Uint8Array.from(atob(datos), (c) => c.charCodeAt(0));
+    audio = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+    audio.preservesPitch = false; // acelerar también sube el tono: voz de juguete
+    audio.playbackRate = bot.voz.tono;
+    const fin = new Promise((ok) => {
+      audio.addEventListener('ended', ok, { once: true });
+      audio.addEventListener('error', ok, { once: true });
+    });
+    await audio.play();
+    hablandoYa();
+    await fin;
+    URL.revokeObjectURL(audio.src);
+  } else if (!info.voz.hablar) {
+    // Sin Piper: solo voces instaladas en el PC, para que el texto no salga de él.
+    const instalada = speechSynthesis.getVoices().find((v) => v.localService && v.lang.startsWith('es'));
+    if (!instalada) return;
+    const dicho = Object.assign(new SpeechSynthesisUtterance(frase), { voice: instalada, pitch: bot.voz.tono });
+    hablandoYa();
+    await new Promise((ok) => {
+      dicho.onend = dicho.onerror = ok;
+      speechSynthesis.speak(dicho);
+    });
   }
 }
 
@@ -264,7 +308,9 @@ const esperando = () => el('li', { className: 'bot espera' }, el('span', { class
 
 function pintarAula() {
   const mensajes = bot.charla.map(burbuja);
-  if (enEspera !== null) mensajes.push(el('li', { className: 'persona' }, el('p', { textContent: enEspera })), esperando());
+  if (enEspera !== null) mensajes.push(el('li', { className: 'persona' }, el('p', { textContent: enEspera })));
+  if (parcial) mensajes.push(el('li', { className: 'bot' }, el('p', { textContent: parcial })));
+  else if (enEspera !== null) mensajes.push(esperando());
   $('#charla').replaceChildren(...mensajes);
   $('#charla').scrollTop = $('#charla').scrollHeight;
 
@@ -311,7 +357,8 @@ function pintarMundo() {
   $('#robot').style.top = y;
 
   const reaccion = $('#reaccion');
-  if (ultimo?.origen !== 'ensayo') reaccion.replaceChildren(el('p', { textContent: 'Lanza un suceso y mira qué hace.' }));
+  if (parcial) reaccion.replaceChildren(el('p', { textContent: parcial }));
+  else if (ultimo?.origen !== 'ensayo') reaccion.replaceChildren(el('p', { textContent: 'Lanza un suceso y mira qué hace.' }));
   else if (ultimo.quien === 'mundo') reaccion.replaceChildren(el('p', { textContent: ultimo.texto }));
   else reaccion.replaceChildren(burbuja(ultimo));
 

@@ -17,7 +17,28 @@ export function limpiar(salida, acciones) {
 }
 
 export function crearCerebro({ ollama } = {}) {
+  let calentando = false;
+  let siguiente = null;
+
   return {
+    /** Adelanta la lectura de la ficha. De una en una, y solo la más reciente. */
+    async calentar(ficha) {
+      siguiente = ficha;
+      if (calentando) return;
+      calentando = true;
+      while (siguiente) {
+        const actual = siguiente;
+        siguiente = null;
+        try {
+          const modelo = await ollama?.detectar();
+          if (modelo) await ollama.calentar(actual, modelo);
+        } catch (error) {
+          console.warn(`No he podido adelantar la lectura: ${error.message}`);
+        }
+      }
+      calentando = false;
+    },
+
     async estado() {
       const modelo = await ollama?.detectar();
       return modelo ? { tipo: 'ollama', modelo } : { tipo: 'basico' };

@@ -8,8 +8,8 @@ services:
     ports:
       - "127.0.0.1:11434:11434"
     environment:
-      # Mantiene el modelo cargado para que no tarde en cada respuesta.
-      OLLAMA_KEEP_ALIVE: 30m
+      # El modelo no se descarga de la memoria: volver a cargarlo cuesta varios segundos.
+      OLLAMA_KEEP_ALIVE: "-1"
     volumes:
       - modelos:/root/.ollama
     restart: unless-stopped

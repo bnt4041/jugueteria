@@ -46,6 +46,11 @@ Sin los servicios de voz la web funciona igual, con las voces instaladas en el P
 - **Modelo local:** si [Ollama](https://ollama.com) está en marcha y tiene un modelo, se usa solo.
   Para elegir uno concreto, define `JUGUETERIA_MODELO`.
 
+Para que conteste antes, cada frase se ve y se oye en cuanto está escrita, y la ficha se le
+adelanta al modelo al abrir el bot y después de cada turno. El modelo no vuelve a leer lo que
+coincide con la vez anterior: por eso lo fijo va delante y lo consultado, junto a la pregunta.
+El modelo se queda cargado (unos 3 GB de memoria).
+
 ## Cómo cambia el carácter
 
 - Premiar o corregir mueve el rasgo que se notó en la respuesta, y se puede deshacer.

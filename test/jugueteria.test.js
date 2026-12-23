@@ -10,7 +10,8 @@ import { crearApp } from '../server/app.js';
 import { buscar } from '../server/biblioteca.js';
 import { crearInternet, temaBuscado } from '../server/internet.js';
 import { crearCerebro, limpiar } from '../server/cerebro/index.js';
-import { crearOllama } from '../server/cerebro/ollama.js';
+import { crearOllama, textoParcial } from '../server/cerebro/ollama.js';
+import { porFrases } from '../server/frases.js';
 
 const responderA = (ficha, texto, origen = 'vivido') => {
   c.anotar(ficha, { quien: 'persona', texto, origen });
@@ -208,8 +209,56 @@ test('API: internet solo si el bot lo tiene, y lo leído espera aprobación; doc
   ficha = await enviar(`${ruta}/borrar-documento`, { id: ficha.documentos[1].id });
   assert.equal(ficha.documentos.length, 1);
 
-  const sonido = await fetch(`${base}${ruta}/decir`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mensaje: ficha.charla.at(-1).id }) });
-  assert.equal(sonido.headers.get('content-type'), 'audio/wav');
+  // A trozos: cada frase con su audio, y la ficha al final.
+  const vivo = async (cuerpo) => {
+    const r = await fetch(`${base}${ruta}/hablar`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' }, body: JSON.stringify(cuerpo) });
+    return { r, lineas: (await r.text()).trim().split('\n').map((l) => JSON.parse(l)) };
+  };
+  const { r, lineas } = await vivo({ texto: 'hola', voz: true });
+  assert.match(r.headers.get('content-type'), /x-ndjson/);
+  const frases = lineas.slice(0, -1);
+  assert.equal(frases.map((x) => x.frase).join(' '), lineas.at(-1).fin.charla.at(-1).texto);
+  assert.ok(frases.every((x) => Buffer.from(x.audio, 'base64').toString() === 'RIFF'));
+  assert.ok((await vivo({ texto: 'hola' })).lineas.slice(0, -1).every((x) => !x.audio));
+  assert.equal((await vivo({ texto: '  ' })).r.status, 400);
   const oido = await fetch(`${base}/api/oir`, { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: 'x' });
   assert.deepEqual(await oido.json(), { texto: 'hola' });
+});
+
+test('corta en frases lo que llega a medias y no repite', () => {
+  const dichas = [];
+  const frases = porFrases((f) => dichas.push(f));
+  const json = '{"texto": "¡Hola! Tengo 3.5 años, ¿sabes\\u003f Adiós", "emocion": "alegre"}';
+  for (let i = 1; i <= json.length; i++) frases.avanzar(textoParcial(json.slice(0, i)));
+  assert.deepEqual(dichas, ['¡Hola!', 'Tengo 3.5 años, ¿sabes?']);
+  frases.terminar('¡Hola! Tengo 3.5 años, ¿sabes? Adiós');
+  assert.deepEqual(dichas.slice(2), ['Adiós']);
+  // Con el texto ya cerrado, la última frase sale sin esperar al resto del JSON.
+  const otras = [];
+  porFrases((f) => otras.push(f)).avanzar('Sí.', true);
+  assert.deepEqual(otras, ['Sí.']);
+  // Si el modelo falla a medias, lo del cerebro básico se dice entero.
+  frases.terminar('Te escucho.');
+  assert.equal(dichas.at(-1), 'Te escucho.');
+});
+
+test('lo fijo va delante: lo consultado no cambia lo que el modelo ya había leído', async () => {
+  const enviados = [];
+  const pedir = async (url, opciones) => {
+    enviados.push(JSON.parse(opciones.body).messages);
+    return Response.json({ message: { content: JSON.stringify({ texto: 'vale' }) } });
+  };
+  const ollama = crearOllama({ pedir });
+  const ficha = c.nuevaFicha({ nombre: 'Pipo' });
+  const contexto = { ficha, entrada: { tipo: 'charla', texto: 'hola' }, acciones: ['ninguna'] };
+  for (let i = 0; i < 20; i++) responderA(ficha, 'mensaje ' + i);
+  await ollama.calentar(ficha, 'm');
+  await ollama.responder({ ...contexto, consulta: [{ titulo: 'Mar', texto: 'El pulpo.' }] }, 'm');
+  const [leido, preguntado] = enviados;
+  assert.deepEqual(preguntado.slice(0, -1), leido);
+  assert.match(preguntado.at(-1).content, /El pulpo\.[\s\S]*hola$/);
+  // La charla no se corre en cada turno: el principio se mantiene.
+  responderA(ficha, 'otro');
+  await ollama.responder(contexto, 'm');
+  assert.deepEqual(enviados.at(-1).slice(0, leido.length), leido);
 });

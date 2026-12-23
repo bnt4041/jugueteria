@@ -6,6 +6,7 @@ import * as c from './caracter.js';
 import { buscar } from './biblioteca.js';
 import { crearInternet, temaBuscado } from './internet.js';
 import { crearVoz, SinVoz } from './voz.js';
+import { porFrases } from './frases.js';
 import { accionesPosibles, COMPONENTES, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
 
 const WEB = {
@@ -35,11 +36,50 @@ async function cuerpoJson(req, max = 20_000) {
   }
 }
 
+const cabeceras = (tipo) => ({
+  'content-type': tipo.startsWith('audio/') ? tipo : `${tipo}; charset=utf-8`,
+  'cache-control': 'no-store',
+  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:",
+  'x-content-type-options': 'nosniff',
+});
+
+/** Respuesta a trozos: cada frase en cuanto se sabe, con su audio si se pide, y al final la ficha. */
+function enVivo(res, voz) {
+  let cola = Promise.resolve();
+  const escribir = (valor) => {
+    if (res.writableEnded) return;
+    if (!res.headersSent) res.writeHead(200, cabeceras('application/x-ndjson'));
+    res.write(`${JSON.stringify(valor)}\n`);
+  };
+  return {
+    // Se sintetiza mientras el modelo sigue escribiendo, pero de una en una y en orden.
+    frase(frase, hablante) {
+      cola = cola.then(async () => {
+        if (hablante === undefined) return escribir({ frase });
+        try {
+          escribir({ frase, audio: (await voz.decir(frase, hablante)).toString('base64') });
+        } catch (error) {
+          escribir({ frase, aviso: error.message });
+        }
+      });
+    },
+    async terminar(fin) {
+      await cola;
+      escribir({ fin });
+      res.end();
+    },
+    fallar(error) {
+      escribir({ error });
+      res.end();
+    },
+  };
+}
+
 export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz() }) {
   const almacen = crearAlmacen(datos);
 
   /** Un turno completo: lo que entra, lo que contesta el bot y lo que cree haber aprendido. */
-  async function turno(ficha, entrada, origen) {
+  async function turno(ficha, entrada, origen, { conVoz, vivo } = {}) {
     const puedeMoverse = entrada.tipo === 'suceso' || pideMoverse(entrada.texto);
     const acciones = puedeMoverse ? accionesPosibles(ficha.cuerpo) : ['ninguna'];
 
@@ -60,7 +100,10 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     const consulta = entrada.tipo === 'charla' ? buscar(await almacen.biblioteca(ficha.id), entrada.texto) : [];
     if (hallazgo) consulta.unshift({ titulo: `Wikipedia: ${hallazgo.titulo}`, texto: hallazgo.texto.slice(0, 1500) });
 
-    const r = await cerebro.responder({ ficha, entrada, acciones, consulta, nota });
+    const hablante = conVoz === true && ficha.cuerpo.altavoz ? ficha.voz.hablante : undefined;
+    const frases = vivo && porFrases((frase) => vivo.frase(frase, hablante));
+    const r = await cerebro.responder({ ficha, entrada, acciones, consulta, nota, alTexto: frases?.avanzar });
+    frases?.terminar(r.texto);
     const fuentes = [...new Set(consulta.map((x) => x.titulo))];
     c.anotar(ficha, { quien: entrada.tipo === 'suceso' ? 'mundo' : 'persona', texto: entrada.texto, origen });
     c.anotar(ficha, {
@@ -91,11 +134,11 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       ficha.documentos = ficha.documentos.filter((x) => x.id !== d.id);
       await almacen.guardarBiblioteca(ficha.id, (await almacen.biblioteca(ficha.id)).filter((x) => x.id !== d.id));
     },
-    hablar: async (ficha, d) => turno(ficha, { tipo: 'charla', texto: c.texto(d.texto, 500, 'el mensaje') }, 'vivido'),
-    suceso: async (ficha, d) => {
+    hablar: async (ficha, d, vivo) => turno(ficha, { tipo: 'charla', texto: c.texto(d.texto, 500, 'el mensaje') }, 'vivido', { conVoz: d.voz, vivo }),
+    suceso: async (ficha, d, vivo) => {
       if (!Object.hasOwn(SUCESOS, d.suceso)) throw new c.Invalido('Suceso desconocido.');
       const p = percibir(ficha.cuerpo, d.suceso);
-      if (p.percibe) return turno(ficha, { tipo: 'suceso', suceso: d.suceso, texto: p.texto }, 'ensayo');
+      if (p.percibe) return turno(ficha, { tipo: 'suceso', suceso: d.suceso, texto: p.texto }, 'ensayo', { conVoz: d.voz, vivo });
       c.anotar(ficha, { quien: 'mundo', texto: `${SUCESOS[d.suceso]}, pero no se entera: ${p.texto}`, origen: 'ensayo' });
     },
     valorar: async (ficha, d) => {
@@ -114,7 +157,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     olvidar: async (ficha, d) => c.olvidar(ficha, d.id),
   };
 
-  async function api(req, ruta) {
+  async function api(req, ruta, vivo) {
     const [recurso, id, accion, sobra] = ruta.split('/').slice(2);
     const get = req.method === 'GET';
     if (sobra !== undefined) throw new NoExiste('No existe.');
@@ -126,13 +169,6 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
 
     if (recurso === 'oir' && req.method === 'POST' && !id) {
       return { texto: await voz.transcribir(await cuerpoCrudo(req, 5_000_000)) };
-    }
-    if (recurso === 'bots' && accion === 'decir' && req.method === 'POST') {
-      const { mensaje } = await cuerpoJson(req);
-      const ficha = await almacen.leer(id);
-      const dicho = ficha.charla.find((m) => m.id === mensaje && m.quien === 'bot');
-      if (!dicho) throw new NoExiste('Esa respuesta ya no está.');
-      return { audio: await voz.decir(dicho.texto, ficha.voz.hablante) };
     }
     if (recurso === 'estado' && get && !id) {
       return { voz: await voz.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, margen: c.MARGEN };
@@ -154,30 +190,29 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     }
     if (recurso === 'bots' && id && req.method === 'POST' && Object.hasOwn(acciones, accion)) {
       const d = await cuerpoJson(req, accion === 'documento' ? 1_500_000 : 20_000);
-      return almacen.cambiar(id, (f) => acciones[accion](f, d));
+      return almacen.cambiar(id, (f) => acciones[accion](f, d, vivo));
     }
     throw new NoExiste('No existe.');
   }
 
   return createServer(async (req, res) => {
     const enviar = (estado, tipo, contenido) => {
-      res.writeHead(estado, {
-        'content-type': tipo.startsWith('audio/') ? tipo : `${tipo}; charset=utf-8`,
-        'cache-control': 'no-store',
-        'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:",
-        'x-content-type-options': 'nosniff',
-      });
+      res.writeHead(estado, cabeceras(tipo));
       res.end(contenido);
     };
     const json = (estado, valor) => enviar(estado, 'application/json', JSON.stringify(valor));
+    const vivo = req.headers.accept === 'application/x-ndjson' ? enVivo(res, voz) : undefined;
+    const fallo = (estado, mensaje) => (res.headersSent ? vivo.fallar(mensaje) : json(estado, { error: mensaje }));
 
     try {
       // Evita que otra web abierta en el navegador hable con los bots (DNS rebinding).
       if (!LOCAL.test(req.headers.host ?? '')) return json(403, { error: 'Solo acceso local.' });
       const ruta = new URL(req.url, 'http://localhost').pathname;
       if (ruta.startsWith('/api/')) {
-        const resultado = await api(req, ruta);
-        return resultado.audio ? enviar(200, 'audio/wav', resultado.audio) : json(200, resultado);
+        const resultado = await api(req, ruta, vivo);
+        // Si lo que sale es una ficha, el modelo la va leyendo para la próxima vez.
+        if (resultado.charla) cerebro.calentar?.(resultado);
+        return vivo ? vivo.terminar(resultado) : json(200, resultado);
       }
       if (req.method === 'GET' && Object.hasOwn(WEB, ruta)) {
         const [archivo, tipo] = WEB[ruta];
@@ -185,11 +220,11 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       }
       json(404, { error: 'No existe.' });
     } catch (error) {
-      if (error instanceof c.Invalido) return json(400, { error: error.message });
-      if (error instanceof NoExiste) return json(404, { error: error.message });
-      if (error instanceof SinVoz) return json(503, { error: error.message });
+      if (error instanceof c.Invalido) return fallo(400, error.message);
+      if (error instanceof NoExiste) return fallo(404, error.message);
+      if (error instanceof SinVoz) return fallo(503, error.message);
       console.error(error);
-      json(500, { error: 'Algo ha fallado en el servidor.' });
+      fallo(500, 'Algo ha fallado en el servidor.');
     }
   });
 }
