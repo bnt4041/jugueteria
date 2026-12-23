@@ -1,6 +1,7 @@
 // La ficha de un bot y las únicas formas en que puede cambiar su carácter.
 import { randomUUID } from 'node:crypto';
 import { COMPONENTES, DE_SERIE } from './cuerpo.js';
+import { ESCENARIOS, PESOS } from '../web/simulador.js';
 
 export const RASGOS = { curiosidad: 'Curiosidad', timidez: 'Timidez', humor: 'Humor', carino: 'Cariño' };
 export const EMOCIONES = ['tranquilo', 'curioso', 'alegre', 'timido', 'triste', 'sorprendido', 'cansado'];
@@ -70,6 +71,7 @@ export function completar(ficha) {
   ficha.voz ??= vozDesde();
   ficha.contexto ??= '';
   ficha.documentos ??= [];
+  ficha.movimiento ??= {};
   ficha.diseno ??= disenoPorNombre(ficha.nombre);
   ficha.cuerpo = cuerpoDesde({}, ficha.cuerpo);
   return ficha;
@@ -96,6 +98,7 @@ export function nuevaFicha(datos = {}) {
     diseno: disenoDesde(datos.diseno, disenoPorNombre(datos.nombre)),
     contexto: contextoDesde(datos.contexto),
     documentos: [],
+    movimiento: {},
     recuerdos: [],
     pendientes: [],
     cambios: [],
@@ -203,6 +206,21 @@ export function resolver(ficha, id, aprobar) {
   if (p.recuerdo) recordar(ficha, p.recuerdo, p.origen);
   if (p.rasgo) cambiarRasgo(ficha, p.rasgo, p.delta, p.recuerdo ?? 'Experiencia', p.origen);
   return p.documento;
+}
+
+/** Guarda lo que ha entrenado en un escenario del Aula, o lo olvida. */
+export function moverse(ficha, d) {
+  if (!Object.hasOwn(ESCENARIOS, d.escenario)) throw new Invalido('Escenario desconocido.');
+  if (d.olvidar === true) {
+    delete ficha.movimiento[d.escenario];
+    return;
+  }
+  const pesos = Array.isArray(d.pesos) && d.pesos.length === PESOS && d.pesos.every((x) => Number.isFinite(x) && Math.abs(x) < 100);
+  const cifra = (n, max) => (Number.isFinite(n) ? limitar(Math.round(n), 0, max) : 0);
+  if (!pesos) throw new Invalido('El entrenamiento no es válido.');
+  ficha.movimiento[d.escenario] = {
+    pesos: d.pesos, antes: cifra(d.antes, 100), limpio: cifra(d.limpio, 100), intentos: cifra(d.intentos, 1e9), fecha: ahora(),
+  };
 }
 
 /** Valida un documento nuevo y lo apunta en la ficha; el texto se guarda aparte. */

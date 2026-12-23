@@ -7,12 +7,17 @@ import { buscar } from './biblioteca.js';
 import { crearInternet, temaBuscado } from './internet.js';
 import { crearVoz, SinVoz } from './voz.js';
 import { porFrases } from './frases.js';
-import { accionesPosibles, COMPONENTES, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
+import { ESCENARIOS } from '../web/simulador.js';
+import { accionesPosibles, COMPONENTES, contarPractica, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
 
 const WEB = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/estilos.css': ['estilos.css', 'text/css'],
+  '/simulador.js': ['simulador.js', 'text/javascript'],
+  '/escena.js': ['escena.js', 'text/javascript'],
+  '/aula-virtual.js': ['aula-virtual.js', 'text/javascript'],
+  '/entrenador.js': ['entrenador.js', 'text/javascript'],
 };
 /** Del cuerpo diseñado solo se sirven el visor y las piezas. */
 const CUERPO = /^\/cuerpos\/([a-z0-9-]+)\/(visor\.html|visor\.js|visor-datos\.js|cableado\.svg|stl\/[a-z_]+\.stl)$/;
@@ -83,7 +88,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
 
   /** Un turno completo: lo que entra, lo que contesta el bot y lo que cree haber aprendido. */
   async function turno(ficha, entrada, origen, { conVoz, vivo } = {}) {
-    const puedeMoverse = entrada.tipo === 'suceso' || pideMoverse(entrada.texto);
+    const puedeMoverse = (entrada.tipo === 'suceso' && entrada.suceso !== 'practica') || pideMoverse(entrada.texto);
     const acciones = puedeMoverse ? accionesPosibles(ficha.cuerpo) : ['ninguna'];
 
     // Lo que puede consultar: sus documentos y, si tiene internet y se lo piden, Wikipedia.
@@ -143,6 +148,15 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       const p = percibir(ficha.cuerpo, d.suceso);
       if (p.percibe) return turno(ficha, { tipo: 'suceso', suceso: d.suceso, texto: p.texto }, 'ensayo', { conVoz: d.voz, vivo });
       c.anotar(ficha, { quien: 'mundo', texto: `${SUCESOS[d.suceso]}, pero no se entera: ${p.texto}`, origen: 'ensayo' });
+    },
+    practica: async (ficha, d, vivo) => {
+      if (!Object.hasOwn(ESCENARIOS, d.escenario)) throw new c.Invalido('Escenario desconocido.');
+      const entrada = { tipo: 'suceso', suceso: 'practica', texto: contarPractica(d), bien: d.llego === true && !d.choques };
+      return turno(ficha, entrada, 'ensayo', { conVoz: d.voz, vivo });
+    },
+    movimiento: async (ficha, d) => {
+      c.moverse(ficha, d);
+      await almacen.diario(ficha.id, { movimiento: d.escenario, olvidado: d.olvidar === true, limpio: ficha.movimiento[d.escenario]?.limpio });
     },
     valorar: async (ficha, d) => {
       c.valorar(ficha, d.mensaje, d.signo, d.correccion);

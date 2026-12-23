@@ -22,7 +22,9 @@ export function aprendizajeEvidente(dicho) {
   return cosa && `A mi persona le gusta: ${cosa}`;
 }
 
-function charla(ficha, dicho, consulta = [], nota) {
+const LUGARES = { puerta: 'ir_puerta', ventana: 'ir_ventana', base: 'ir_base' };
+
+function charla(ficha, dicho, consulta = [], nota, acciones = []) {
   const t = plano(dicho);
   const { cuerpo } = ficha;
 
@@ -32,6 +34,9 @@ function charla(ficha, dicho, consulta = [], nota) {
     const frase = `Tengo ${tengo.join(', ') || 'solo mis ojos'}.` + (faltan.length ? ` No tengo ${faltan.join(', ')}.` : '');
     return salida(frase, 'curioso', 'curiosidad');
   }
+  const lugar = Object.keys(LUGARES).find((l) => t.includes(l));
+  if (lugar && acciones.includes(LUGARES[lugar])) return salida('¡Voy!', 'alegre', 'curiosidad', { accion: LUGARES[lugar] });
+  if (/pasea/.test(t) && acciones.includes('pasear')) return salida('¡Un paseo! Vamos.', 'alegre', 'curiosidad', { accion: 'pasear' });
   if (nota) return salida('No tengo internet, así que no puedo buscarlo.', 'triste', 'curiosidad');
   if (consulta.length) {
     return salida(`He leído en «${consulta[0].titulo}»: ${consulta[0].texto.slice(0, 250)}`, 'curioso', 'curiosidad');
@@ -66,7 +71,7 @@ function charla(ficha, dicho, consulta = [], nota) {
   return salida(FRASES[rasgo][turno % FRASES[rasgo].length], EMOCION[rasgo], rasgo);
 }
 
-function suceso(ficha, id, percibido, acciones) {
+function suceso(ficha, { suceso: id, texto: percibido, bien }, acciones) {
   const ir = (a) => (acciones.includes(a) ? a : 'ninguna');
   const timido = ficha.rasgos.timidez > 60;
   // Un aprendizaje por tipo de suceso: proponer() descarta los repetidos.
@@ -86,6 +91,10 @@ function suceso(ficha, id, percibido, acciones) {
       return salida('Mmm... eso me gusta.', 'alegre', 'carino', vivido('carino'));
     case 'lluvia':
       return salida('Algo pasa en la ventana. ¿Es lluvia?', 'curioso', 'curiosidad', { accion: ir('ir_ventana'), ...vivido('curiosidad') });
+    case 'practica':
+      return bien
+        ? salida('¡Lo he conseguido! ¿Probamos algo más difícil?', 'alegre', 'curiosidad')
+        : salida('Uf, me ha costado. ¿Practicamos otra vez?', timido ? 'timido' : 'triste', 'timidez');
     default:
       return ir('ir_base') === 'ir_base'
         ? salida('Me canso. Vuelvo a mi base.', 'cansado', 'carino', { accion: 'ir_base' })
@@ -95,6 +104,6 @@ function suceso(ficha, id, percibido, acciones) {
 
 export function responderBasico({ ficha, entrada, acciones, consulta, nota }) {
   return entrada.tipo === 'suceso'
-    ? suceso(ficha, entrada.suceso, entrada.texto, acciones)
-    : charla(ficha, entrada.texto, consulta, nota);
+    ? suceso(ficha, entrada, acciones)
+    : charla(ficha, entrada.texto, consulta, nota, acciones);
 }

@@ -36,9 +36,29 @@ Sin los servicios de voz la web funciona igual, con las voces instaladas en el P
 ## Salas
 
 - **Taller:** nombre, ojos, carácter de partida, cuerpo y reglas.
-- **Aula:** hablar, premiar, corregir, enseñar y aprobar lo que cree haber aprendido.
+- **Aula:** un entorno virtual en 3D para conducirlo, entrenarlo y hablar con él; premiar, corregir,
+  enseñar y aprobar lo que cree haber aprendido.
 - **Biblioteca:** documentos, textos y páginas web que el bot consulta cuando vienen a cuento.
 - **Mundo:** una casa de juguete con sucesos. Lo que pasa aquí es *ensayo* y pesa la mitad.
+
+## Entorno virtual
+
+El Aula simula un robot con las medidas de Tester en cinco escenarios: cuarto, obstáculos, eslalon,
+rampa y sorpresa. Todo se calcula en el navegador, sin instalar nada.
+
+- **Conducir:** botones, o flechas y W A S D con el foco en el dibujo. Pulsar en el suelo lo manda allí.
+  «Empujón» comprueba que aguanta: uno lo tambalea, dos seguidos lo pueden tumbar.
+- **Hablar:** «ve a la ventana» lo mueve de verdad por el cuarto.
+- **Entrenar:** de serie solo sabe ir derecho. Al entrenar, una red pequeña aprende a corregir ese
+  instinto probando miles de intentos en mundos que cambian. Al acabar se examina en 100 mundos que no
+  ha visto y decides si se queda con lo aprendido. Se guarda por escenario, en su ficha.
+- **Carácter:** la timidez le hace dejar más espacio y la curiosidad, ir más deprisa. Al hablar de cómo
+  le ha ido, propone un recuerdo y un cambio de carácter, que esperan tu aprobación.
+- **Cuerpo:** sin ruedas no se mueve y sin cámara va a ciegas.
+
+Es una simulación sencilla (`web/simulador.js`). Supone que la cámara mide distancias y que el robot
+sabe dónde está y dónde queda la meta. El cuerpo real aún no puede hacer eso: necesitaría, al menos,
+sensores de distancia y una forma de situarse. El rozamiento y la fuerza de los motores son estimados.
 
 ## Cerebros
 

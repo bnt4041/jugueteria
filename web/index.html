@@ -69,8 +69,40 @@
       </div>
     </section>
 
-    <section id="aula" class="dos" hidden>
-      <div class="tarjeta">
+    <section id="aula" hidden>
+      <div id="practica" class="tarjeta">
+        <div class="fila">
+          <label>Escenario <select id="v-escenario"></select></label>
+          <button type="button" id="v-cambiar">Cambiar cosas de sitio</button>
+          <label>Cámara
+            <select id="v-camara"><option value="cuarto">Todo</option><option value="seguir">Detrás de él</option><option value="ojos">Sus ojos</option></select>
+          </label>
+          <label class="pieza"><input type="checkbox" id="v-rayos" checked> Lo que ve</label>
+        </div>
+        <canvas id="v-lienzo" tabindex="0" aria-label="Entorno virtual en 3D. Con el foco aquí, conduce con las flechas o W A S D."></canvas>
+        <p id="v-nota" class="nota"></p>
+        <dl id="v-datos"></dl>
+        <div class="mandos">
+          <div id="v-mandos">
+            <button type="button" data-tecla="avanzar" aria-label="Avanzar">▲</button>
+            <button type="button" data-tecla="izquierda" aria-label="Girar a la izquierda">◀</button>
+            <button type="button" data-tecla="atras" aria-label="Retroceder">▼</button>
+            <button type="button" data-tecla="derecha" aria-label="Girar a la derecha">▶</button>
+            <button type="button" id="v-solo" class="principal">Que vaya solo</button>
+          </div>
+          <div class="fila">
+            <button type="button" id="v-empujar">Empujón</button>
+            <button type="button" id="v-empezar">Volver a empezar</button>
+          </div>
+          <div id="v-sitios" class="fila" role="group" aria-label="Mandarlo a un sitio">
+            <button type="button" data-sitio="puerta">A la puerta</button>
+            <button type="button" data-sitio="ventana">A la ventana</button>
+            <button type="button" data-sitio="base">A su base</button>
+          </div>
+        </div>
+        <div id="v-resultado" class="fila" role="status"></div>
+      </div>
+      <div class="tarjeta" id="hablando">
         <div class="cara" data-cara><i></i><i></i></div>
         <p class="estado" data-estado role="status"></p>
         <ol id="charla" aria-live="polite"></ol>
@@ -81,11 +113,38 @@
         </form>
       </div>
       <div class="columna">
+        <div class="tarjeta" id="entrenar">
+          <h2>Entrenar</h2>
+          <p id="e-estado" role="status"></p>
+          <div id="e-curva" hidden>
+            <p class="nota">Llegadas sin chocar, en 50 mundos de examen</p>
+            <div id="e-dibujo"></div>
+            <details><summary>Ver los datos</summary><table><thead><tr><th>Ronda</th><th>Sin chocar</th></tr></thead><tbody id="e-tabla"></tbody></table></details>
+          </div>
+          <div class="fila">
+            <label>Duración
+              <select id="e-rondas"><option value="20">Rápido, 20 rondas</option><option value="60" selected>Normal, 60 rondas</option><option value="150">Largo, 150 rondas</option></select>
+            </label>
+            <button type="button" id="e-ir" class="principal">Entrenar</button>
+            <button type="button" id="e-parar" hidden>Parar ya</button>
+            <button type="button" id="e-olvidar" hidden>Olvidar lo entrenado</button>
+          </div>
+          <div id="e-decidir" class="fila" hidden>
+            <button type="button" id="e-guardar" class="principal">Quedarse con lo aprendido</button>
+            <button type="button" id="e-ver">Ver cómo lo hace</button>
+            <button type="button" id="e-descartar">Descartar</button>
+          </div>
+          <p class="nota">Su carácter se nota: si es tímido deja más espacio, si es curioso va más deprisa.</p>
+        </div>
+      </div>
+      <div class="columna">
         <div class="tarjeta">
           <h2>Carácter</h2>
           <div id="barras"></div>
           <ul id="cambios" class="lista"></ul>
         </div>
+      </div>
+      <div class="columna">
         <div class="tarjeta">
           <h2>Cree haber aprendido</h2>
           <ul id="pendientes" class="lista"></ul>

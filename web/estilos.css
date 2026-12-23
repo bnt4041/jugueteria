@@ -102,6 +102,42 @@ li.mundo { align-self: center; color: var(--suave); font-style: italic; }
 .lista.alta { max-height: 520px; }
 .lista a { color: var(--acento); }
 
+/* Aula: el entorno virtual y la charla, juntos; debajo, lo que aprende. */
+body[data-sala="aula"] main, body[data-sala="aula"] #error { max-width: 1280px; }
+#aula { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; align-items: start; }
+#practica { grid-column: span 4; }
+#aula > * { grid-column: span 2; }
+#aula > #practica { grid-column: span 4; }
+#hablando { align-self: stretch; display: flex; flex-direction: column; }
+#hablando #charla { flex: 1 1 300px; }
+#v-lienzo { display: block; width: 100%; height: clamp(280px, 52vh, 520px); margin-top: 12px; border-radius: 10px; touch-action: none; cursor: crosshair; }
+#v-datos { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 8px 0 14px; }
+#v-datos div { min-width: 82px; }
+#v-datos dt { color: var(--suave); font-size: 12px; }
+#v-datos dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.mandos { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; }
+#v-mandos { display: grid; grid-template-columns: repeat(3, 46px) auto; gap: 5px; }
+#v-mandos [data-tecla] { height: 40px; padding: 0; touch-action: none; user-select: none; }
+#v-mandos [data-tecla]:active { background: var(--tinte); }
+#v-mandos [data-tecla="avanzar"] { grid-area: 1 / 2; }
+#v-mandos [data-tecla="izquierda"] { grid-area: 2 / 1; }
+#v-mandos [data-tecla="atras"] { grid-area: 2 / 2; }
+#v-mandos [data-tecla="derecha"] { grid-area: 2 / 3; }
+#v-solo { grid-area: 1 / 4 / 3; align-self: center; margin-left: 14px; padding: 10px 16px; }
+#practica > .fila { align-items: center; }
+#v-resultado { min-height: 34px; margin-top: 12px; align-items: center; }
+#entrenar p { margin: 0 0 10px; }
+#entrenar .nota { margin: 10px 0 0; }
+#e-curva svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+#e-curva text { font-size: 11px; fill: var(--suave); }
+#e-curva .guia { stroke: var(--linea); }
+#e-curva .linea { fill: none; stroke: var(--acento); stroke-width: 2; stroke-linejoin: round; }
+#e-curva .marca circle { fill: var(--acento); stroke: var(--papel); stroke-width: 2; }
+#e-curva .marca text { fill: var(--tinta); font-weight: 600; }
+#e-curva details { font-size: 13px; margin: 6px 0 12px; max-height: 200px; overflow-y: auto; }
+#e-curva td, #e-curva th { text-align: left; padding: 2px 18px 2px 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 960px) { #aula > *, #aula > #practica { grid-column: 1 / -1; } #v-lienzo { height: clamp(260px, 75vw, 52vh); } }
+
 #visor { display: block; width: 100%; height: max(560px, calc(100vh - 130px)); border: 1px solid var(--linea); border-radius: 14px; }
 #cableado { margin-top: 16px; }
 #cableado img { display: block; width: 100%; height: auto; border-radius: 8px; }

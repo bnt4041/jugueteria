@@ -1,3 +1,5 @@
+import { crearAula } from './aula-virtual.js';
+
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -124,6 +126,8 @@ async function turno(nombre, datos) {
     });
     if (!ficha) throw new Error('La respuesta se ha cortado.');
     bot = ficha;
+    // Lo que decide hacer al hablar, lo hace en el entorno virtual.
+    if (nombre === 'hablar') aula.hacer(bot.charla.at(-1)?.accion ?? 'ninguna');
   }, `${bot.nombre} está pensando…`);
   await voz.cola;
   return bien;
@@ -394,7 +398,13 @@ function mandarOjos() {
 }
 $('#visor').addEventListener('load', mandarOjos);
 
+const aula = crearAula({
+  contar: (datos) => turno('practica', datos),
+  guardar: (datos) => accion('movimiento', datos),
+});
+
 function pintar() {
+  document.body.dataset.sala = sala;
   for (const s of $$('main section')) s.hidden = s.id !== sala;
   for (const b of $$('nav button')) {
     b.setAttribute('aria-current', b.dataset.sala === sala ? 'page' : 'false');
@@ -402,9 +412,13 @@ function pintar() {
   }
   $('#titulo-ficha').textContent = bot ? `Diseño de ${bot.nombre}` : 'Diseña tu bot';
   pintarEstado();
+  if (sala !== 'aula' || !bot) aula.ocultar();
   if (!bot) return;
   pintarCara();
-  if (sala === 'aula') pintarAula();
+  if (sala === 'aula') {
+    pintarAula();
+    aula.mostrar(bot);
+  }
   if (sala === 'biblioteca') pintarBiblioteca();
   if (sala === 'mundo') pintarMundo();
   if (sala === 'cuerpo') pintarCuerpo();

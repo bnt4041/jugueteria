@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as s from '../web/simulador.js';
+import * as c from '../server/caracter.js';
+import { contarPractica } from '../server/cuerpo.js';
+import { crearCerebro } from '../server/cerebro/index.js';
+
+const rodar = (sim, orden, segundos) => { for (let i = 0; i < segundos * 60; i++) s.paso(sim, orden); return sim; };
+
+test('anda recto a la velocidad de sus motores y gira sobre sí mismo', () => {
+  const sim = rodar(s.crearSim(s.crearMundo('rampa')), { avance: 1, giro: 0 }, 0.8);
+  assert.ok(Math.abs(sim.v - s.ROBOT.velocidad) < 0.02);
+  assert.ok(Math.abs(sim.y) < 1e-6);
+  const gira = rodar(s.crearSim(s.crearMundo('casa')), { avance: 0, giro: 1 }, 0.5);
+  assert.ok(gira.rumbo > 0.5 && gira.recorrido < 0.01);
+});
+
+test('no atraviesa las paredes y cuenta un choque, no uno por instante', () => {
+  const mundo = s.crearMundo('eslalon');
+  mundo.solidos = mundo.solidos.slice(0, 4);
+  const sim = rodar(s.crearSim(mundo), { avance: 1, giro: 0 }, 12);
+  assert.ok(sim.x < mundo.ancho / 2 - 0.09);
+  assert.equal(sim.choques, 1);
+  assert.ok(Math.abs(sim.v) < 0.05);
+});
+
+test('un empujón lo tambalea, y solo dos seguidos lo tumban', () => {
+  const uno = s.crearSim(s.crearMundo('casa'));
+  s.empujar(uno, 1);
+  let maximo = 0;
+  for (let i = 0; i < 240; i++) { s.paso(uno, { avance: 0, giro: 0 }); maximo = Math.max(maximo, Math.abs(uno.balanceo)); }
+  assert.ok(maximo > 0.1 && maximo < s.ROBOT.vuelcoLado);
+  assert.deepEqual([uno.volcado, uno.balanceo], [false, 0]);
+  const dos = s.crearSim(s.crearMundo('casa'));
+  s.empujar(dos, 1); s.empujar(dos, 1);
+  assert.ok(rodar(dos, { avance: 0, giro: 0 }, 2).volcado);
+});
+
+test('en la rampa sube, se inclina y vuelve al suelo', () => {
+  const mundo = s.crearMundo('rampa');
+  mundo.solidos = mundo.paredes.map((p) => ({ ...p, cos: 1, sen: 0, abarca: 9 }));
+  const sim = s.crearSim(mundo);
+  let alto = 0, inclina = 0;
+  for (let i = 0; i < 60 * 12; i++) { s.paso(sim, { avance: 1, giro: 0 }); alto = Math.max(alto, sim.z); inclina = Math.max(inclina, sim.cabeceo); }
+  assert.ok(alto > 0.095 && inclina > 0.12 && sim.z < 0.002);
+});
+
+test('sin cámara no ve; con ella, lo que tiene delante', () => {
+  const sim = s.crearSim(s.crearMundo('casa'));
+  assert.ok(s.mirar(sim, false).every((d) => d === s.VISTA));
+  assert.ok(s.mirar(sim, true).some((d) => d < s.VISTA));
+});
+
+test('la misma semilla da el mismo mundo', () => {
+  const cosas = (n) => JSON.stringify(s.crearMundo('sorpresa', n, { variar: true }).cosas);
+  assert.equal(cosas(3), cosas(3));
+  assert.notEqual(cosas(3), cosas(4));
+});
+
+test('entrenando aprende a no chocar en sitios que no ha visto', () => {
+  const opciones = s.estilo({ timidez: 50, curiosidad: 50 });
+  const curso = s.entrenar({ escenario: 'eslalon', rondas: 18, opciones });
+  let r = curso.next();
+  while (!r.done) r = curso.next();
+  const antes = s.examinar('eslalon', null, opciones, { cuantos: 40 });
+  const ahora = s.examinar('eslalon', r.value.pesos, opciones, { cuantos: 40 });
+  assert.ok(antes.limpio < 20 && ahora.limpio > 70, `de ${antes.limpio} a ${ahora.limpio}`);
+});
+
+test('la ficha guarda lo entrenado, rechaza lo que no lo es y lo olvida', () => {
+  const ficha = c.nuevaFicha({ nombre: 'Pipo' });
+  const pesos = Array(s.PESOS).fill(0.5);
+  c.moverse(ficha, { escenario: 'rampa', pesos, antes: 4, limpio: 98, intentos: 3200 });
+  assert.equal(ficha.movimiento.rampa.limpio, 98);
+  for (const malo of [{ escenario: 'rampa', pesos: [1] }, { escenario: 'rampa', pesos: pesos.with(0, 'x') }, { escenario: '__proto__', pesos }]) {
+    assert.throws(() => c.moverse(ficha, malo), c.Invalido);
+  }
+  c.moverse(ficha, { escenario: 'rampa', olvidar: true });
+  assert.deepEqual(ficha.movimiento, {});
+});
+
+test('practicar se cuenta con palabras y deja un aprendizaje por aprobar', async () => {
+  assert.equal(contarPractica({ escenario: 'rampa', llego: true, choques: 0 }), 'Practicando en «Rampa» has llegado a la meta sin chocar.');
+  assert.match(contarPractica({ escenario: 'casa', llego: false, choques: 1 }), /no has conseguido.*un choque/);
+  const entrada = { tipo: 'suceso', suceso: 'practica', texto: contarPractica({ escenario: 'rampa', choques: 2 }), bien: false };
+  const r = await crearCerebro().responder({ ficha: c.nuevaFicha({ nombre: 'Pipo' }), entrada, acciones: ['ninguna'] });
+  assert.equal(r.rasgoAprendido, 'timidez');
+  assert.equal(r.accion, 'ninguna');
+});

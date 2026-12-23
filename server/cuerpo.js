@@ -1,6 +1,8 @@
 // El cuerpo decide qué puede percibir y hacer un bot. El cerebro solo ve esto,
 // así que da igual que detrás haya un dibujo o una placa de verdad.
 
+import { ESCENARIOS } from '../web/simulador.js';
+
 export const COMPONENTES = {
   ruedas: 'Ruedas',
   camara: 'Cámara',
@@ -20,6 +22,16 @@ export const SUCESOS = {
   lluvia: 'Empieza a llover',
   bateria: 'Queda poca batería',
 };
+
+/** Cómo le ha ido practicando en el Aula, contado con palabras. */
+export function contarPractica(d) {
+  const donde = `Practicando en «${ESCENARIOS[d.escenario].nombre}»`;
+  const n = Number.isInteger(d.choques) && d.choques > 0 ? Math.min(d.choques, 99) : 0;
+  const choques = n === 1 ? 'un choque' : `${n} choques`;
+  if (d.volcado === true) return `${donde} has volcado.`;
+  if (d.llego !== true) return `${donde} no has conseguido llegar a la meta${n ? ` y has tenido ${choques}` : ''}.`;
+  return `${donde} has llegado a la meta ${n ? `con ${choques}` : 'sin chocar'}.`;
+}
 
 export function accionesPosibles(cuerpo) {
   return cuerpo.ruedas ? ['ninguna', 'ir_puerta', 'ir_ventana', 'ir_base', 'pasear'] : ['ninguna'];

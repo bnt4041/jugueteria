@@ -16,6 +16,12 @@ export function limpiar(salida, acciones) {
   };
 }
 
+/** De practicar se aprende lo que ha pasado, no lo que el modelo cuente: acertar anima y fallar hace prudente. */
+function conPractica(salida, { suceso, texto, bien }) {
+  if (suceso !== 'practica') return salida;
+  return { ...salida, aprendizaje: texto, rasgoAprendido: bien ? 'curiosidad' : 'timidez' };
+}
+
 export function crearCerebro({ ollama } = {}) {
   let calentando = false;
   let siguiente = null;
@@ -53,13 +59,13 @@ export function crearCerebro({ ollama } = {}) {
           if (contexto.entrada.tipo === 'charla') {
             salida.aprendizaje ??= aprendizajeEvidente(contexto.entrada.texto);
           }
-          return { ...salida, cerebro: modelo };
+          return { ...conPractica(salida, contexto.entrada), cerebro: modelo };
         } catch (error) {
           console.warn(`Fallo del modelo ${modelo}: ${error.message}`);
           aviso = `El modelo ${modelo} no ha contestado; respondo con el cerebro básico.`;
         }
       }
-      return { ...limpiar(responderBasico(contexto), contexto.acciones), cerebro: 'basico', aviso };
+      return { ...conPractica(limpiar(responderBasico(contexto), contexto.acciones), contexto.entrada), cerebro: 'basico', aviso };
     },
   };
 }
