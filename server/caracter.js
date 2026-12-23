@@ -1,6 +1,6 @@
 // La ficha de un bot y las únicas formas en que puede cambiar su carácter.
 import { randomUUID } from 'node:crypto';
-import { COMPONENTES } from './cuerpo.js';
+import { COMPONENTES, DE_SERIE } from './cuerpo.js';
 
 export const RASGOS = { curiosidad: 'Curiosidad', timidez: 'Timidez', humor: 'Humor', carino: 'Cariño' };
 export const EMOCIONES = ['tranquilo', 'curioso', 'alegre', 'timido', 'triste', 'sorprendido', 'cansado'];
@@ -12,6 +12,8 @@ const MAX_CHARLA = 60;
 const MAX_RECUERDOS = 200;
 const MAX_CAMBIOS = 40;
 const MAX_PENDIENTES = 20;
+const MAX_DOCUMENTOS = 50;
+export const MAX_TEXTO = 200_000;
 
 export class Invalido extends Error {}
 
@@ -35,7 +37,7 @@ function rasgosDesde(entrada = {}, previos) {
 
 function cuerpoDesde(entrada = {}, previo) {
   return Object.fromEntries(
-    Object.keys(COMPONENTES).map((c) => [c, Boolean(entrada[c] ?? previo?.[c] ?? true)]),
+    Object.keys(COMPONENTES).map((c) => [c, Boolean(entrada[c] ?? previo?.[c] ?? DE_SERIE(c))]),
   );
 }
 
@@ -43,6 +45,25 @@ function ojosDesde(entrada = {}, previos = { forma: 'ovalados', color: '#1f2a37'
   const forma = FORMAS.includes(entrada.forma) ? entrada.forma : previos.forma;
   const color = /^#[0-9a-f]{6}$/i.test(entrada.color ?? '') ? entrada.color : previos.color;
   return { forma, color };
+}
+
+function vozDesde(entrada = {}, previa = { hablante: 1, tono: 1.15 }) {
+  const tono = Number(entrada.tono ?? previa.tono);
+  return {
+    hablante: [0, 1].includes(entrada.hablante) ? entrada.hablante : previa.hablante,
+    tono: Number.isFinite(tono) ? limitar(tono, 0.8, 1.6) : previa.tono,
+  };
+}
+
+const contextoDesde = (valor) => String(valor ?? '').trim().slice(0, 2000);
+
+/** Rellena lo que les falta a las fichas creadas con versiones anteriores. */
+export function completar(ficha) {
+  ficha.voz ??= vozDesde();
+  ficha.contexto ??= '';
+  ficha.documentos ??= [];
+  ficha.cuerpo = cuerpoDesde({}, ficha.cuerpo);
+  return ficha;
 }
 
 function reglasDesde(entrada, previas = []) {
@@ -62,6 +83,9 @@ export function nuevaFicha(datos = {}) {
     rasgos: { ...base },
     reglas: reglasDesde(datos.reglas, ['No inventes cosas que no has percibido.', 'Habla con amabilidad.']),
     cuerpo: cuerpoDesde(datos.cuerpo),
+    voz: vozDesde(datos.voz),
+    contexto: contextoDesde(datos.contexto),
+    documentos: [],
     recuerdos: [],
     pendientes: [],
     cambios: [],
@@ -80,6 +104,8 @@ export function editarFicha(ficha, datos = {}) {
   if (datos.ojos !== undefined) ficha.ojos = ojosDesde(datos.ojos, ficha.ojos);
   if (datos.reglas !== undefined) ficha.reglas = reglasDesde(datos.reglas, ficha.reglas);
   if (datos.cuerpo !== undefined) ficha.cuerpo = cuerpoDesde(datos.cuerpo, ficha.cuerpo);
+  if (datos.voz !== undefined) ficha.voz = vozDesde(datos.voz, ficha.voz);
+  if (datos.contexto !== undefined) ficha.contexto = contextoDesde(datos.contexto);
   return ficha;
 }
 
@@ -143,13 +169,18 @@ export function valorar(ficha, mensajeId, signo, correccion) {
 }
 
 /** Lo que el bot cree haber aprendido queda pendiente hasta que alguien lo apruebe. */
-export function proponer(ficha, { recuerdo, rasgo, delta, origen }) {
+export function proponer(ficha, { recuerdo, rasgo, delta, documento, origen }) {
+  if (documento) {
+    const ya = ficha.documentos.some((d) => d.fuente === documento.fuente)
+      || ficha.pendientes.some((p) => p.documento?.fuente === documento.fuente);
+    if (ya) return;
+  }
   if (recuerdo) {
     const igual = (t) => t?.toLowerCase() === recuerdo.toLowerCase();
     if (ficha.recuerdos.some((r) => igual(r.texto)) || ficha.pendientes.some((p) => igual(p.recuerdo))) return;
   }
-  if (!recuerdo && !rasgo) return;
-  ficha.pendientes.push({ id: randomUUID().slice(0, 8), recuerdo, rasgo, delta, origen });
+  if (!recuerdo && !rasgo && !documento) return;
+  ficha.pendientes.push({ id: randomUUID().slice(0, 8), recuerdo, rasgo, delta, documento, origen });
   ficha.pendientes = ficha.pendientes.slice(-MAX_PENDIENTES);
 }
 
@@ -160,4 +191,19 @@ export function resolver(ficha, id, aprobar) {
   if (!aprobar) return;
   if (p.recuerdo) recordar(ficha, p.recuerdo, p.origen);
   if (p.rasgo) cambiarRasgo(ficha, p.rasgo, p.delta, p.recuerdo ?? 'Experiencia', p.origen);
+  return p.documento;
+}
+
+/** Valida un documento nuevo y lo apunta en la ficha; el texto se guarda aparte. */
+export function catalogar(ficha, { titulo, texto: contenido, fuente }) {
+  if (ficha.documentos.length >= MAX_DOCUMENTOS) throw new Invalido('La biblioteca está llena: borra algún documento.');
+  const documento = {
+    id: randomUUID().slice(0, 8),
+    titulo: texto(titulo, 120, 'el título'),
+    texto: texto(contenido, MAX_TEXTO, 'el texto'),
+    fuente: String(fuente ?? '').slice(0, 500),
+  };
+  const { texto: completo, ...indice } = documento;
+  ficha.documentos.push({ ...indice, caracteres: completo.length, fecha: ahora() });
+  return documento;
 }

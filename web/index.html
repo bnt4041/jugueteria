@@ -9,15 +9,15 @@
 <body>
   <header>
     <h1>La Juguetería</h1>
-    <label class="quien">Bot
-      <select id="bots"></select>
-    </label>
+    <label>Bot <select id="bots"></select></label>
     <button id="nuevo" type="button">Nuevo bot</button>
     <nav>
       <button type="button" data-sala="taller">Taller</button>
       <button type="button" data-sala="aula">Aula</button>
+      <button type="button" data-sala="biblioteca">Biblioteca</button>
       <button type="button" data-sala="mundo">Mundo</button>
     </nav>
+    <label class="pieza"><input type="checkbox" id="altavoz-pc" checked> Sonido</label>
     <span id="cerebro" class="chapa"></span>
   </header>
 
@@ -25,31 +25,47 @@
 
   <main>
     <section id="taller" hidden>
-      <form id="ficha" class="tarjeta">
+      <form id="ficha" class="tarjeta formulario">
         <h2 id="titulo-ficha">Diseña tu bot</h2>
         <label>Nombre <input name="nombre" maxlength="30" required autocomplete="off"></label>
         <div class="fila">
           <label>Forma de los ojos <select name="forma"></select></label>
           <label>Color <input type="color" name="color" value="#1f2a37"></label>
         </div>
+        <fieldset>
+          <legend>Voz</legend>
+          <div class="fila">
+            <label>Timbre
+              <select name="hablante"><option value="1">Femenino</option><option value="0">Masculino</option></select>
+            </label>
+            <label>Tono (más alto, más juguete) <input type="range" name="tono" min="0.8" max="1.6" step="0.05" value="1.15"></label>
+          </div>
+        </fieldset>
         <fieldset id="f-rasgos"><legend>Carácter de partida</legend></fieldset>
         <fieldset id="f-cuerpo"><legend>Cuerpo</legend></fieldset>
+        <p class="nota">Con internet puede consultar Wikipedia cuando le preguntes. El tema sale de tu PC y puede traer contenido para adultos.</p>
         <label>Reglas que nunca rompe (una por línea)
           <textarea name="reglas" rows="4"></textarea>
         </label>
-        <button type="submit" class="principal">Guardar</button>
-        <span id="guardado" role="status"></span>
+        <label>Contexto: lo que debe saber siempre
+          <textarea name="contexto" rows="4" maxlength="2000" placeholder="Vives en casa de Ana. Por las mañanas hay colegio."></textarea>
+        </label>
+        <div class="fila">
+          <button type="submit" class="principal">Guardar</button>
+          <span id="guardado" role="status"></span>
+        </div>
       </form>
     </section>
 
     <section id="aula" class="dos" hidden>
       <div class="tarjeta">
         <div class="cara" data-cara><i></i><i></i></div>
-        <p class="estado" data-estado></p>
+        <p class="estado" data-estado role="status"></p>
         <ol id="charla" aria-live="polite"></ol>
         <form id="hablar" class="fila">
           <input name="texto" maxlength="500" placeholder="Cuéntale algo" aria-label="Mensaje" autocomplete="off" required>
           <button type="submit" class="principal">Decir</button>
+          <button type="button" id="conversar" aria-pressed="false">Conversar con voz</button>
         </form>
       </div>
       <div class="columna">
@@ -73,6 +89,31 @@
       </div>
     </section>
 
+    <section id="biblioteca" class="dos" hidden>
+      <div class="columna">
+        <div class="tarjeta formulario">
+          <h2>Añadir documentos</h2>
+          <label>Archivos de texto (.txt, .md, .csv, .html)
+            <input type="file" id="archivos" accept=".txt,.md,.markdown,.csv,.json,.html,.htm,text/*" multiple>
+          </label>
+          <form id="pegar" class="formulario">
+            <label>Título <input name="titulo" maxlength="120" required autocomplete="off"></label>
+            <label>Texto <textarea name="texto" rows="6" required></textarea></label>
+            <button type="submit">Guardar texto</button>
+          </form>
+          <form id="pagina" class="fila">
+            <input name="texto" type="url" placeholder="https://…" aria-label="Dirección de una página" required>
+            <button type="submit">Leer página web</button>
+          </form>
+          <p class="estado" data-estado role="status"></p>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <h2>Su biblioteca</h2>
+        <ul id="documentos" class="lista alta"></ul>
+      </div>
+    </section>
+
     <section id="mundo" class="dos" hidden>
       <div class="tarjeta">
         <div id="cuarto">
@@ -81,6 +122,7 @@
           <span class="sitio base">Base</span>
           <div id="robot" class="cara mini" data-cara><i></i><i></i></div>
         </div>
+        <p class="estado" data-estado role="status"></p>
         <div id="reaccion" aria-live="polite"></div>
         <div id="sucesos" class="fila"></div>
       </div>

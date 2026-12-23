@@ -16,10 +16,28 @@ Abre <http://localhost:4600>.
 npm test
 ```
 
+## Modelo y voz con Docker
+
+```powershell
+docker compose up -d
+```
+
+Levanta tres servicios, todos accesibles solo desde este PC: **ollama** (el modelo), **boca**
+(Piper, texto a voz) y **oido** (Whisper, voz a texto). La primera vez construye las imágenes de
+voz (descarga Python, Piper, Whisper y la voz) y hay que bajar un modelo (unos 2 GB):
+
+```powershell
+docker compose exec ollama ollama pull llama3.2
+```
+
+Después recarga la página. En Windows, Ollama en Docker usa la CPU salvo con gráficas NVIDIA.
+Sin los servicios de voz la web funciona igual, con las voces instaladas en el PC y sin micrófono.
+
 ## Salas
 
 - **Taller:** nombre, ojos, carácter de partida, cuerpo y reglas.
 - **Aula:** hablar, premiar, corregir, enseñar y aprobar lo que cree haber aprendido.
+- **Biblioteca:** documentos, textos y páginas web que el bot consulta cuando vienen a cuento.
 - **Mundo:** una casa de juguete con sucesos. Lo que pasa aquí es *ensayo* y pesa la mitad.
 
 ## Cerebros
@@ -39,6 +57,18 @@ npm test
 
 El cerebro solo recibe lo que las piezas del bot pueden percibir, y solo puede elegir
 acciones que ese cuerpo permite. Un cuerpo real usará la misma interfaz (`server/cuerpo.js`).
+
+## Voz
+
+«Conversar con voz» escucha, contesta en voz alta y vuelve a escuchar; se detiene tras 12 s de silencio.
+Cada bot tiene su timbre y su tono. El audio no sale del PC ni se guarda.
+
+## Internet
+
+Apagado de serie. Si el bot lo tiene y se le pide («¿qué es…?», «busca…»), consulta Wikipedia:
+sale del PC solo el tema. Lo leído se usa en la respuesta y se guarda en su biblioteca si alguien
+lo aprueba. «Leer página web» lo lanza siempre una persona y no abre direcciones de la red local.
+El modelo nunca elige direcciones.
 
 ## Datos
 

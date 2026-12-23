@@ -1,10 +1,14 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
-let info; // rasgos, componentes, sucesos...
+let info; // rasgos, componentes, sucesos, voz...
 let bot = null;
 let sala = 'taller';
 let ocupado = false;
+let fase = null; // { texto, desde }: qué está haciendo el bot ahora mismo
+let enEspera = null; // mensaje enviado que aún no tiene respuesta
+let micro = null; // conversación por voz en marcha
+let audio = null; // lo que está sonando
 
 /** Crea elementos sin innerHTML: lo que escriben personas y modelos es solo texto. */
 function el(etiqueta, props = {}, ...hijos) {
@@ -14,52 +18,219 @@ function el(etiqueta, props = {}, ...hijos) {
 }
 const boton = (texto, onclick, props = {}) => el('button', { type: 'button', textContent: texto, onclick, ...props });
 
+async function pedir(ruta, opciones) {
+  const r = await fetch(`/api/${ruta}`, opciones);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'No ha funcionado.');
+  return r;
+}
 async function api(ruta, datos, method = datos ? 'POST' : 'GET') {
-  const r = await fetch(`/api/${ruta}`, {
+  const r = await pedir(ruta, {
     method,
     headers: datos ? { 'content-type': 'application/json' } : {},
     body: datos ? JSON.stringify(datos) : undefined,
   });
-  const cuerpo = await r.json();
-  if (!r.ok) throw new Error(cuerpo.error);
-  return cuerpo;
+  return r.json();
 }
 
+function mostrarError(mensaje) {
+  $('#error').textContent = mensaje;
+  $('#error').hidden = !mensaje;
+}
+
+// --- Estado visible --------------------------------------------------------
+
+function pintarEstado() {
+  const segundos = fase ? Math.floor((Date.now() - fase.desde) / 1000) : 0;
+  const texto = fase
+    ? `${fase.texto}${segundos > 1 ? ` ${segundos} s` : ''}`
+    : bot ? `${bot.nombre} está ${emocionActual().replace('timido', 'tímido')}` : '';
+  for (const p of $$('[data-estado]')) {
+    p.textContent = texto;
+    p.classList.toggle('activo', Boolean(fase));
+  }
+  document.body.classList.toggle('pensando', Boolean(fase));
+}
+function ponerFase(texto) {
+  fase = texto ? { texto, desde: Date.now() } : null;
+  pintarEstado();
+}
+setInterval(() => fase && pintarEstado(), 500);
+
 /** Ejecuta una operación mostrando errores y sin permitir dos a la vez. */
-async function hacer(fn) {
+async function hacer(fn, texto) {
   if (ocupado) return false;
   ocupado = true;
-  document.body.classList.add('pensando');
-  $('#error').hidden = true;
+  mostrarError('');
+  if (texto) ponerFase(texto);
+  pintar();
   try {
     await fn();
     return true;
   } catch (error) {
-    $('#error').textContent = error.message;
-    $('#error').hidden = false;
+    mostrarError(error.message);
     return false;
   } finally {
     ocupado = false;
-    document.body.classList.remove('pensando');
+    enEspera = null;
+    if (texto) ponerFase(null);
     pintar();
   }
 }
 
-const accion = (nombre, datos) => hacer(async () => { bot = await api(`bots/${bot.id}/${nombre}`, datos); });
+const accion = (nombre, datos, texto) => hacer(async () => { bot = await api(`bots/${bot.id}/${nombre}`, datos); }, texto);
+
+/** Decir algo o lanzar un suceso: piensa, pinta la respuesta y la dice en voz alta. */
+async function turno(nombre, datos) {
+  if (ocupado) return false;
+  callar();
+  enEspera = datos.texto ?? null;
+  const antes = bot.charla.at(-1)?.id;
+  const bien = await accion(nombre, datos, `${bot.nombre} está pensando…`);
+  const ultimo = bot.charla.at(-1);
+  if (bien && ultimo?.quien === 'bot' && ultimo.id !== antes) await decirEnVoz(ultimo);
+  return bien;
+}
+
+// --- Voz -------------------------------------------------------------------
+
+function callar() {
+  audio?.pause();
+  audio?.dispatchEvent(new Event('ended'));
+  speechSynthesis.cancel();
+}
+
+async function decirEnVoz(mensaje) {
+  if (!$('#altavoz-pc').checked || mensaje.sinVoz) return;
+  const terminado = (nodo) => new Promise((ok) => {
+    nodo.addEventListener('ended', ok, { once: true });
+    nodo.addEventListener('error', ok, { once: true });
+  });
+  try {
+    if (info.voz.hablar) {
+      ponerFase('Preparando la voz…');
+      const r = await pedir(`bots/${bot.id}/decir`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mensaje: mensaje.id }),
+      });
+      audio = new Audio(URL.createObjectURL(await r.blob()));
+      audio.preservesPitch = false; // acelerar también sube el tono: voz de juguete
+      audio.playbackRate = bot.voz.tono;
+      const fin = terminado(audio);
+      await audio.play();
+      ponerFase(`${bot.nombre} está hablando…`);
+      document.body.classList.replace('pensando', 'hablando');
+      await fin;
+      URL.revokeObjectURL(audio.src);
+    } else {
+      // Sin Piper: solo voces instaladas en el PC, para que el texto no salga de él.
+      const voz = speechSynthesis.getVoices().find((v) => v.localService && v.lang.startsWith('es'));
+      if (!voz) return;
+      const frase = Object.assign(new SpeechSynthesisUtterance(mensaje.texto), { voice: voz, pitch: bot.voz.tono });
+      await new Promise((ok) => {
+        frase.onend = frase.onerror = ok;
+        speechSynthesis.speak(frase);
+      });
+    }
+  } catch (error) {
+    mostrarError(error.message);
+  } finally {
+    document.body.classList.remove('hablando');
+    ponerFase(null);
+  }
+}
+
+/** Graba una frase: empieza al oír voz y corta tras un silencio. Null si nadie habla. */
+function escucharFrase(entrada, analizador) {
+  return new Promise((ok) => {
+    const grabadora = new MediaRecorder(entrada);
+    const trozos = [];
+    const muestras = new Float32Array(analizador.fftSize);
+    const inicio = Date.now();
+    let ultimaVoz = 0;
+    let ruido = 0.01;
+    grabadora.ondataavailable = (e) => trozos.push(e.data);
+    const reloj = setInterval(() => {
+      analizador.getFloatTimeDomainData(muestras);
+      const nivel = Math.sqrt(muestras.reduce((s, x) => s + x * x, 0) / muestras.length);
+      const ahora = Date.now();
+      if (ahora - inicio < 300) ruido = Math.max(0.005, Math.min(ruido, nivel));
+      else if (nivel > Math.max(0.02, ruido * 3)) ultimaVoz = ahora;
+      const fin = !micro || (ultimaVoz && ahora - ultimaVoz > 1200) || (!ultimaVoz && ahora - inicio > 12_000) || ahora - inicio > 30_000;
+      if (fin) {
+        clearInterval(reloj);
+        grabadora.onstop = () => ok(micro && ultimaVoz ? new Blob(trozos, { type: grabadora.mimeType }) : null);
+        grabadora.stop();
+      }
+    }, 100);
+    grabadora.start();
+  });
+}
+
+function dejarDeConversar() {
+  if (!micro) return;
+  micro.entrada.getTracks().forEach((t) => t.stop());
+  micro.contexto.close();
+  micro = null;
+  callar();
+  $('#conversar').textContent = 'Conversar con voz';
+  $('#conversar').setAttribute('aria-pressed', 'false');
+  if (fase?.texto === 'Te escucho…') ponerFase(null);
+}
+
+async function conversar() {
+  if (micro) return dejarDeConversar();
+  if (!info.voz.escuchar) info.voz = (await api('estado')).voz;
+  if (!info.voz.escuchar) return mostrarError('El oído no está en marcha. Arráncalo con «docker compose up -d».');
+  let entrada;
+  try {
+    entrada = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    return mostrarError('No tengo permiso para usar el micrófono.');
+  }
+  const contexto = new AudioContext();
+  const analizador = contexto.createAnalyser();
+  contexto.createMediaStreamSource(entrada).connect(analizador);
+  const sesion = { entrada, contexto, bot: bot.id };
+  micro = sesion;
+  $('#conversar').textContent = 'Dejar de conversar';
+  $('#conversar').setAttribute('aria-pressed', 'true');
+
+  try {
+    // Escucha, entiende, contesta y vuelve a escuchar. Mientras habla no escucha.
+    while (micro === sesion && bot?.id === sesion.bot && sala === 'aula') {
+      ponerFase('Te escucho…');
+      const grabado = await escucharFrase(entrada, analizador);
+      if (!grabado || micro !== sesion) break;
+      ponerFase('Entendiendo lo que has dicho…');
+      const r = await pedir('oir', { method: 'POST', headers: { 'content-type': grabado.type }, body: grabado });
+      const { texto } = await r.json();
+      ponerFase(null);
+      if (texto && micro === sesion && !(await turno('hablar', { texto: texto.slice(0, 500) }))) break;
+    }
+  } catch (error) {
+    mostrarError(error.message);
+  } finally {
+    if (micro === sesion) {
+      dejarDeConversar();
+      ponerFase(null);
+    }
+  }
+}
 
 // --- Pintado ---------------------------------------------------------------
 
-const ultimaRespuesta = () => bot?.charla.findLast((m) => m.quien === 'bot');
+const emocionActual = () => {
+  const ultimo = bot?.charla.at(-1);
+  return ultimo?.quien === 'bot' ? ultimo.emocion : 'tranquilo';
+};
 
 function pintarCara() {
-  const ultimo = bot?.charla.at(-1);
-  const emocion = ultimo?.quien === 'bot' ? ultimo.emocion : 'tranquilo';
   for (const cara of $$('[data-cara]')) {
-    cara.dataset.emocion = emocion;
+    cara.dataset.emocion = emocionActual();
     cara.dataset.forma = bot.ojos.forma;
     cara.style.setProperty('--ojo', bot.ojos.color);
   }
-  $('[data-estado]').textContent = `${bot.nombre} está ${emocion.replace('timido', 'tímido')}`;
 }
 
 function valoracion(m) {
@@ -82,14 +253,19 @@ function valoracion(m) {
 function burbuja(m) {
   const li = el('li', { className: m.quien });
   li.append(el('p', { textContent: m.sinVoz ? `(sin altavoz, solo lo piensa) ${m.texto}` : m.texto }));
+  if (m.fuentes?.length) li.append(el('small', { className: 'nota', textContent: `Consultó: ${m.fuentes.join(', ')}` }));
   if (m.aviso) li.append(el('small', { textContent: m.aviso }));
   if (m.origen === 'ensayo') li.append(el('small', { className: 'chapa', textContent: 'ensayo' }));
   if (m.quien === 'bot') li.append(valoracion(m));
   return li;
 }
 
+const esperando = () => el('li', { className: 'bot espera' }, el('span', { className: 'girador' }), el('span', { textContent: `${bot.nombre} está pensando…` }));
+
 function pintarAula() {
-  $('#charla').replaceChildren(...bot.charla.map(burbuja));
+  const mensajes = bot.charla.map(burbuja);
+  if (enEspera !== null) mensajes.push(el('li', { className: 'persona' }, el('p', { textContent: enEspera })), esperando());
+  $('#charla').replaceChildren(...mensajes);
   $('#charla').scrollTop = $('#charla').scrollHeight;
 
   $('#barras').replaceChildren(...Object.entries(info.rasgos).map(([id, nombre]) =>
@@ -102,7 +278,8 @@ function pintarAula() {
 
   $('#pendientes').replaceChildren(...(bot.pendientes.length ? bot.pendientes.map((p) => {
     const extra = p.rasgo ? ` (${info.rasgos[p.rasgo]} +${p.delta})` : '';
-    return el('li', {}, el('span', { textContent: `${p.recuerdo}${extra}` }),
+    const texto = p.documento ? `Guardar en la biblioteca «${p.documento.titulo}»` : `${p.recuerdo}${extra}`;
+    return el('li', {}, el('span', { textContent: texto }),
       boton('Aprobar', () => accion('pendiente', { id: p.id, aprobar: true })),
       boton('Descartar', () => accion('pendiente', { id: p.id, aprobar: false })));
   }) : [el('li', { className: 'nota', textContent: 'Nada pendiente.' })]));
@@ -111,10 +288,21 @@ function pintarAula() {
     el('li', {}, el('span', { textContent: r.texto }), boton('Olvidar', () => accion('olvidar', { id: r.id })))));
 }
 
+function pintarBiblioteca() {
+  $('#documentos').replaceChildren(...(bot.documentos.length ? bot.documentos.slice().reverse().map((d) => {
+    const enlace = /^https?:\/\//.test(d.fuente)
+      ? el('a', { href: d.fuente, target: '_blank', rel: 'noreferrer', textContent: 'origen' })
+      : null;
+    return el('li', {},
+      el('span', { textContent: `${d.titulo} · ${d.caracteres.toLocaleString('es')} letras` }),
+      enlace,
+      boton('Borrar', () => accion('borrar-documento', { id: d.id })));
+  }) : [el('li', { className: 'nota', textContent: 'Aún no ha leído nada.' })]));
+}
+
 const POSICION = { ir_puerta: ['calc(100% - 116px)', '39%'], ir_ventana: ['44%', '14%'], ir_base: ['5%', '70%'], pasear: ['30%', '55%'] };
 
 function pintarMundo() {
-  const respuesta = ultimaRespuesta();
   const ultimo = bot.charla.at(-1);
   // El robot se queda donde le llevó su último movimiento.
   const movido = bot.charla.findLast((m) => m.accion && m.accion !== 'ninguna');
@@ -125,7 +313,7 @@ function pintarMundo() {
   const reaccion = $('#reaccion');
   if (ultimo?.origen !== 'ensayo') reaccion.replaceChildren(el('p', { textContent: 'Lanza un suceso y mira qué hace.' }));
   else if (ultimo.quien === 'mundo') reaccion.replaceChildren(el('p', { textContent: ultimo.texto }));
-  else reaccion.replaceChildren(burbuja(respuesta));
+  else reaccion.replaceChildren(burbuja(ultimo));
 
   $('#piezas').replaceChildren(...Object.entries(info.componentes).map(([id, nombre]) => {
     const casilla = el('input', { type: 'checkbox', checked: bot.cuerpo[id] });
@@ -144,25 +332,32 @@ function pintar() {
     b.disabled = !bot && b.dataset.sala !== 'taller';
   }
   $('#titulo-ficha').textContent = bot ? `Diseño de ${bot.nombre}` : 'Diseña tu bot';
+  pintarEstado();
   if (!bot) return;
   pintarCara();
   if (sala === 'aula') pintarAula();
+  if (sala === 'biblioteca') pintarBiblioteca();
   if (sala === 'mundo') pintarMundo();
 }
 
 // --- Taller ----------------------------------------------------------------
+
+const REGLAS = ['No inventes cosas que no has percibido.', 'Habla con amabilidad.'];
 
 function rellenarTaller() {
   const f = $('#ficha').elements;
   f.nombre.value = bot?.nombre ?? '';
   f.forma.value = bot?.ojos.forma ?? info.formas[0];
   f.color.value = bot?.ojos.color ?? '#1f2a37';
-  f.reglas.value = (bot?.reglas ?? ['No inventes cosas que no has percibido.', 'Habla con amabilidad.']).join('\n');
+  f.hablante.value = bot?.voz.hablante ?? 1;
+  f.tono.value = bot?.voz.tono ?? 1.15;
+  f.reglas.value = (bot?.reglas ?? REGLAS).join('\n');
+  f.contexto.value = bot?.contexto ?? '';
   for (const id of Object.keys(info.rasgos)) {
     f[`r-${id}`].value = bot?.base[id] ?? 50;
     f[`r-${id}`].nextElementSibling.value = f[`r-${id}`].value;
   }
-  for (const id of Object.keys(info.componentes)) f[`c-${id}`].checked = bot?.cuerpo[id] ?? true;
+  for (const id of Object.keys(info.componentes)) f[`c-${id}`].checked = bot?.cuerpo[id] ?? id !== 'internet';
 }
 
 function prepararTaller() {
@@ -185,9 +380,11 @@ $('#ficha').onsubmit = async (e) => {
   const datos = {
     nombre: f.nombre.value,
     ojos: { forma: f.forma.value, color: f.color.value },
+    voz: { hablante: Number(f.hablante.value), tono: Number(f.tono.value) },
     rasgos: Object.fromEntries(Object.keys(info.rasgos).map((id) => [id, Number(f[`r-${id}`].value)])),
     cuerpo: Object.fromEntries(Object.keys(info.componentes).map((id) => [id, f[`c-${id}`].checked])),
     reglas: f.reglas.value.split('\n'),
+    contexto: f.contexto.value,
   };
   $('#guardado').textContent = '';
   const bien = await hacer(async () => {
@@ -195,6 +392,35 @@ $('#ficha').onsubmit = async (e) => {
     await cargarLista();
   });
   if (bien) $('#guardado').textContent = 'Guardado';
+};
+
+// --- Biblioteca ------------------------------------------------------------
+
+/** Quita las etiquetas de un HTML sin ejecutar nada de él. */
+function textoDe(archivo, contenido) {
+  if (!/\.html?$/i.test(archivo.name)) return contenido;
+  const doc = new DOMParser().parseFromString(contenido, 'text/html');
+  doc.querySelectorAll('script, style').forEach((n) => n.remove());
+  return doc.body.textContent;
+}
+
+$('#archivos').onchange = async (e) => {
+  for (const archivo of e.target.files) {
+    const bien = await accion('documento', { titulo: archivo.name, texto: textoDe(archivo, await archivo.text()) }, 'Leyendo el documento…');
+    if (!bien) break;
+  }
+  e.target.value = '';
+};
+
+$('#pegar').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target.elements;
+  if (await accion('documento', { titulo: f.titulo.value, texto: f.texto.value }, 'Leyendo el texto…')) e.target.reset();
+};
+
+$('#pagina').onsubmit = async (e) => {
+  e.preventDefault();
+  if (await accion('pagina', { url: e.target.elements.texto.value }, 'Leyendo la página…')) e.target.reset();
 };
 
 // --- Arranque --------------------------------------------------------------
@@ -208,6 +434,8 @@ async function cargarLista() {
 }
 
 async function abrir(id) {
+  dejarDeConversar();
+  callar();
   bot = await api(`bots/${id}`);
   $('#bots').value = id;
   rellenarTaller();
@@ -216,6 +444,8 @@ async function abrir(id) {
 $('#bots').onchange = (e) => hacer(() => abrir(e.target.value));
 $('#nuevo').onclick = () => {
   if (ocupado) return;
+  dejarDeConversar();
+  callar();
   bot = null;
   sala = 'taller';
   $('#bots').selectedIndex = -1;
@@ -223,21 +453,35 @@ $('#nuevo').onclick = () => {
   rellenarTaller();
   pintar();
 };
-for (const b of $$('nav button')) b.onclick = () => { sala = b.dataset.sala; pintar(); };
-
-for (const [id, nombre] of [['#hablar', 'hablar'], ['#ensenar', 'ensenar']]) {
-  $(id).onsubmit = async (e) => {
-    e.preventDefault();
-    const campo = e.target.elements.texto;
-    if (await accion(nombre, { texto: campo.value })) campo.value = '';
+for (const b of $$('nav button')) {
+  b.onclick = () => {
+    if (b.dataset.sala !== 'aula') dejarDeConversar();
+    sala = b.dataset.sala;
+    pintar();
   };
 }
+
+$('#hablar').onsubmit = async (e) => {
+  e.preventDefault();
+  const campo = e.target.elements.texto;
+  const texto = campo.value;
+  if (ocupado) return;
+  campo.value = '';
+  if (!(await turno('hablar', { texto }))) campo.value = texto;
+};
+$('#ensenar').onsubmit = async (e) => {
+  e.preventDefault();
+  const campo = e.target.elements.texto;
+  if (await accion('ensenar', { texto: campo.value })) campo.value = '';
+};
+$('#conversar').onclick = conversar;
+$('#altavoz-pc').onchange = (e) => { if (!e.target.checked) callar(); };
 
 hacer(async () => {
   info = await api('estado');
   $('#cerebro').textContent = info.cerebro.tipo === 'ollama' ? `Cerebro: ${info.cerebro.modelo}` : 'Cerebro básico (sin modelo)';
   prepararTaller();
-  $('#sucesos').append(...Object.entries(info.sucesos).map(([id, nombre]) => boton(nombre, () => accion('suceso', { suceso: id }))));
+  $('#sucesos').append(...Object.entries(info.sucesos).map(([id, nombre]) => boton(nombre, () => turno('suceso', { suceso: id }))));
   const lista = await cargarLista();
   if (lista.length) {
     await abrir(lista[0].id);

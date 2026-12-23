@@ -7,7 +7,11 @@ export const COMPONENTES = {
   microfono: 'Micrófono',
   altavoz: 'Altavoz',
   tacto: 'Sensor de tacto',
+  internet: 'Internet',
 };
+
+/** Internet se concede a propósito; las demás piezas vienen puestas. */
+export const DE_SERIE = (pieza) => pieza !== 'internet';
 
 export const SUCESOS = {
   puerta: 'Suena la puerta',
@@ -19,6 +23,12 @@ export const SUCESOS = {
 
 export function accionesPosibles(cuerpo) {
   return cuerpo.ruedas ? ['ninguna', 'ir_puerta', 'ir_ventana', 'ir_base', 'pasear'] : ['ninguna'];
+}
+
+/** Charlando solo se mueve si se lo piden: los modelos pequeños eligen acciones al azar. */
+export function pideMoverse(texto) {
+  const plano = texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  return /\b(ve|vete|ven|anda|muevete|pasea|vuelve|acercate|sal)\b/.test(plano);
 }
 
 /** Qué llega al cerebro cuando pasa algo. `percibe: false` = no se entera. */

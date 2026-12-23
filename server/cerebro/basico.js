@@ -14,7 +14,15 @@ const plano = (t) => t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,
 const palabras = (t) => plano(t).split(/[^a-z0-9ñ]+/).filter((p) => p.length > 3 && !VACIAS.has(p));
 const salida = (texto, emocion, rasgo, extra = {}) => ({ texto, emocion, rasgo, accion: 'ninguna', ...extra });
 
-function charla(ficha, dicho) {
+const GUSTO = /\b(?:me gustan?|me encantan?)\s+(?:mucho\s+)?([^.!?,;]{2,60})/i;
+
+/** Lo que se puede aprender sin modelo: «me gusta X». */
+export function aprendizajeEvidente(dicho) {
+  const cosa = dicho.match(GUSTO)?.[1].trim();
+  return cosa && `A mi persona le gusta: ${cosa}`;
+}
+
+function charla(ficha, dicho, consulta = [], nota) {
   const t = plano(dicho);
   const { cuerpo } = ficha;
 
@@ -24,13 +32,16 @@ function charla(ficha, dicho) {
     const frase = `Tengo ${tengo.join(', ') || 'solo mis ojos'}.` + (faltan.length ? ` No tengo ${faltan.join(', ')}.` : '');
     return salida(frase, 'curioso', 'curiosidad');
   }
+  if (nota) return salida('No tengo internet, así que no puedo buscarlo.', 'triste', 'curiosidad');
+  if (consulta.length) {
+    return salida(`He leído en «${consulta[0].titulo}»: ${consulta[0].texto.slice(0, 250)}`, 'curioso', 'curiosidad');
+  }
   if (/como te llamas|quien eres/.test(t)) return salida(`Soy ${ficha.nombre}.`, 'alegre', 'carino');
 
-  const gusto = dicho.match(/\b(me gustan?|me encantan?)\s+([^.!?,;]{2,60})/i);
-  if (gusto) {
-    const cosa = gusto[2].trim();
+  const cosa = dicho.match(GUSTO)?.[1].trim();
+  if (cosa) {
     return salida(`¡Anda! Así que ${cosa}. Me lo quiero aprender.`, 'alegre', 'curiosidad', {
-      aprendizaje: `A mi persona le gusta: ${cosa}`,
+      aprendizaje: aprendizajeEvidente(dicho),
     });
   }
   if (/que (recuerdas|sabes de mi|has aprendido)/.test(t)) {
@@ -82,8 +93,8 @@ function suceso(ficha, id, percibido, acciones) {
   }
 }
 
-export function responderBasico({ ficha, entrada, acciones }) {
+export function responderBasico({ ficha, entrada, acciones, consulta, nota }) {
   return entrada.tipo === 'suceso'
     ? suceso(ficha, entrada.suceso, entrada.texto, acciones)
-    : charla(ficha, entrada.texto);
+    : charla(ficha, entrada.texto, consulta, nota);
 }

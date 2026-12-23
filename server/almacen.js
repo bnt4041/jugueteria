@@ -1,6 +1,7 @@
 // Cada bot es una carpeta: ficha.json (estado actual) y diario.jsonl (todo lo vivido).
 import { appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { completar } from './caracter.js';
 
 const ID = /^[a-z0-9-]{1,40}$/;
 
@@ -15,24 +16,38 @@ export function crearAlmacen(raiz) {
 
   async function leer(id) {
     try {
-      return JSON.parse(await readFile(join(carpeta(id), 'ficha.json'), 'utf8'));
+      return completar(JSON.parse(await readFile(join(carpeta(id), 'ficha.json'), 'utf8')));
     } catch (error) {
       if (error.code === 'ENOENT') throw new NoExiste('Ese bot no existe.');
       throw error;
     }
   }
 
-  async function guardar(ficha) {
-    const dir = carpeta(ficha.id);
+  async function escribir(id, archivo, valor) {
+    const dir = carpeta(id);
     await mkdir(dir, { recursive: true });
-    const temporal = join(dir, 'ficha.tmp');
-    await writeFile(temporal, JSON.stringify(ficha, null, 2), 'utf8');
-    await rename(temporal, join(dir, 'ficha.json'));
+    const temporal = join(dir, `${archivo}.tmp`);
+    await writeFile(temporal, JSON.stringify(valor, null, 2), 'utf8');
+    await rename(temporal, join(dir, archivo));
+  }
+
+  const guardar = (ficha) => escribir(ficha.id, 'ficha.json', ficha);
+
+  /** Los textos completos van aparte para no cargar la ficha. */
+  async function biblioteca(id) {
+    try {
+      return JSON.parse(await readFile(join(carpeta(id), 'biblioteca.json'), 'utf8'));
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
   }
 
   return {
     leer,
     guardar,
+    biblioteca,
+    guardarBiblioteca: (id, documentos) => escribir(id, 'biblioteca.json', documentos),
 
     async listar() {
       let entradas = [];

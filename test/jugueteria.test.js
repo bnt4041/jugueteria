@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
 import * as c from '../server/caracter.js';
-import { accionesPosibles, percibir } from '../server/cuerpo.js';
+import { accionesPosibles, percibir, pideMoverse } from '../server/cuerpo.js';
 import { crearApp } from '../server/app.js';
+import { buscar } from '../server/biblioteca.js';
+import { crearInternet, temaBuscado } from '../server/internet.js';
 import { crearCerebro, limpiar } from '../server/cerebro/index.js';
 import { crearOllama } from '../server/cerebro/ollama.js';
 
@@ -59,6 +61,11 @@ test('el cuerpo limita lo que percibe y hace', () => {
   assert.match(percibir({ ...sinNada, microfono: true }, 'visita').texto, /no puedes ver/);
 });
 
+test('charlando solo puede moverse si se lo piden', () => {
+  assert.equal(pideMoverse('¡Ven aquí!'), true);
+  assert.equal(pideMoverse('Me gustan los dinosaurios'), false);
+});
+
 test('la salida del cerebro se recorta a valores permitidos', () => {
   const r = limpiar({ texto: 'hola', emocion: 'furioso', accion: 'ir_puerta', rasgo: 'constructor' }, ['ninguna']);
   assert.deepEqual([r.emocion, r.accion, r.rasgo], ['tranquilo', 'ninguna', 'curiosidad']);
@@ -76,6 +83,9 @@ test('usa el modelo de Ollama y vuelve al básico si falla', async () => {
   const cerebro = crearCerebro({ ollama: crearOllama({ pedir }) });
   const contexto = { ficha: c.nuevaFicha({ nombre: 'Pipo' }), entrada: { tipo: 'charla', texto: 'hola' }, acciones: ['ninguna'] };
   assert.equal((await cerebro.responder(contexto)).texto, 'Desde el modelo');
+  // Aunque el modelo no lo apunte, «me gusta X» no se pierde.
+  const gusto = await cerebro.responder({ ...contexto, entrada: { tipo: 'charla', texto: 'me gustan mucho los dinosaurios' } });
+  assert.equal(gusto.aprendizaje, 'A mi persona le gusta: los dinosaurios');
   falla = true;
   const r = await cerebro.responder(contexto);
   assert.equal(r.cerebro, 'basico');
@@ -117,4 +127,89 @@ test('API: crear, hablar, ensayar y persistir', async (t) => {
     request(`${base}/api/bots`, { headers: { host: 'ejemplo.com' } }, (res) => ok(res.statusCode)).end();
   });
   assert.equal(otroHost, 403);
+});
+
+test('busca solo el tema, no la frase entera', () => {
+  assert.equal(temaBuscado('¿Qué es un volcán?'), 'volcán');
+  assert.equal(temaBuscado('busca en internet información sobre los pulpos.'), 'pulpos');
+  assert.equal(temaBuscado('me gustan los volcanes'), null);
+  assert.equal(temaBuscado('¿quién es mi abuela?'), null);
+});
+
+test('la biblioteca encuentra el fragmento que toca', () => {
+  const docs = [
+    { titulo: 'Volcanes', texto: 'Un volcán expulsa lava y ceniza.' },
+    { titulo: 'Mar', texto: 'El pulpo tiene tres corazones.' },
+  ];
+  assert.equal(buscar(docs, '¿cuántos corazones tiene un pulpo?')[0].titulo, 'Mar');
+  assert.deepEqual(buscar(docs, 'hola'), []);
+});
+
+test('no lee direcciones de la red local, tampoco tras redirigir', async () => {
+  const resolver = async (host) => [{ address: host === 'publica.test' ? '93.184.216.34' : '192.168.1.1' }];
+  const pedir = async () => new Response('', { status: 302, headers: { location: 'http://router.test/' } });
+  const internet = crearInternet({ pedir, resolver });
+  for (const direccion of ['http://127.0.0.1:11434/api/tags', 'http://[::1]/', 'http://router.test/', 'file:///c:/x', 'http://publica.test/']) {
+    await assert.rejects(internet.leerPagina(direccion), c.Invalido, direccion);
+  }
+});
+
+test('de una página web se queda con el texto', async () => {
+  const html = '<title>Pulpos &amp; m&aacute;s</title><script>mal()</script><p>Tienen tres corazones.</p>';
+  const internet = crearInternet({
+    pedir: async () => new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    resolver: async () => [{ address: '93.184.216.34' }],
+  });
+  const pagina = await internet.leerPagina('https://publica.test/pulpos');
+  assert.equal(pagina.titulo, 'Pulpos & más');
+  assert.equal(pagina.texto, 'Tienen tres corazones.');
+});
+
+test('API: internet solo si el bot lo tiene, y lo leído espera aprobación; documentos y voz', async (t) => {
+  const datos = await mkdtemp(join(tmpdir(), 'jugueteria-'));
+  const buscados = [];
+  const internet = {
+    wikipedia: async (tema) => {
+      buscados.push(tema);
+      return { titulo: 'Pulpo', texto: 'El pulpo tiene tres corazones.', fuente: 'https://es.wikipedia.org/wiki/Pulpo' };
+    },
+  };
+  const voz = { estado: async () => ({ hablar: true, escuchar: true }), decir: async () => Buffer.from('RIFF'), transcribir: async () => 'hola' };
+  const app = crearApp({ datos, cerebro: crearCerebro(), internet, voz });
+  await new Promise((ok) => app.listen(0, '127.0.0.1', ok));
+  t.after(async () => {
+    app.closeAllConnections();
+    app.close();
+    await rm(datos, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const enviar = async (ruta, cuerpo, method = 'POST') =>
+    (await fetch(base + ruta, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) })).json();
+
+  let ficha = await enviar('/api/bots', { nombre: 'Pipo' });
+  const ruta = `/api/bots/${ficha.id}`;
+  assert.equal(ficha.cuerpo.internet, false);
+  ficha = await enviar(`${ruta}/hablar`, { texto: '¿Qué es un pulpo?' });
+  assert.deepEqual(buscados, []);
+  assert.match(ficha.charla.at(-1).texto, /No tengo internet/);
+
+  await enviar(ruta, { cuerpo: { internet: true } }, 'PUT');
+  ficha = await enviar(`${ruta}/hablar`, { texto: '¿Qué es un pulpo?' });
+  assert.deepEqual(buscados, ['pulpo']);
+  assert.match(ficha.charla.at(-1).texto, /tres corazones/);
+  assert.equal(ficha.documentos.length, 0);
+  ficha = await enviar(`${ruta}/pendiente`, { id: ficha.pendientes[0].id, aprobar: true });
+  assert.equal(ficha.documentos[0].titulo, 'Wikipedia: Pulpo');
+
+  ficha = await enviar(`${ruta}/documento`, { titulo: 'Casa', texto: 'El gato se llama Bigotes. '.repeat(2000) });
+  assert.equal(ficha.documentos.length, 2);
+  ficha = await enviar(`${ruta}/hablar`, { texto: '¿Cómo se llama el gato?' });
+  assert.deepEqual(ficha.charla.at(-1).fuentes, ['Casa']);
+  ficha = await enviar(`${ruta}/borrar-documento`, { id: ficha.documentos[1].id });
+  assert.equal(ficha.documentos.length, 1);
+
+  const sonido = await fetch(`${base}${ruta}/decir`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mensaje: ficha.charla.at(-1).id }) });
+  assert.equal(sonido.headers.get('content-type'), 'audio/wav');
+  const oido = await fetch(`${base}/api/oir`, { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: 'x' });
+  assert.deepEqual(await oido.json(), { texto: 'hola' });
 });

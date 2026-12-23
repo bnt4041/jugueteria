@@ -1,9 +1,9 @@
 // Elige cerebro y filtra lo que sale: sea cual sea, solo puede usar valores permitidos.
 import { EMOCIONES, RASGOS } from '../caracter.js';
-import { responderBasico } from './basico.js';
+import { aprendizajeEvidente, responderBasico } from './basico.js';
 
 export function limpiar(salida, acciones) {
-  const texto = String(salida?.texto ?? '').trim().slice(0, 400) || '...';
+  const texto = String(salida?.texto ?? '').trim().slice(0, 600) || '...';
   const aprendizaje = String(salida?.aprendizaje ?? '').trim().slice(0, 240);
   const esRasgo = (r) => Object.hasOwn(RASGOS, r);
   return {
@@ -28,7 +28,11 @@ export function crearCerebro({ ollama } = {}) {
       const modelo = await ollama?.detectar();
       if (modelo) {
         try {
-          return { ...limpiar(await ollama.responder(contexto, modelo), contexto.acciones), cerebro: modelo };
+          const salida = limpiar(await ollama.responder(contexto, modelo), contexto.acciones);
+          if (contexto.entrada.tipo === 'charla') {
+            salida.aprendizaje ??= aprendizajeEvidente(contexto.entrada.texto);
+          }
+          return { ...salida, cerebro: modelo };
         } catch (error) {
           console.warn(`Fallo del modelo ${modelo}: ${error.message}`);
           aviso = `El modelo ${modelo} no ha contestado; respondo con el cerebro básico.`;
