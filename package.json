@@ -1,0 +1,14 @@
+{
+  "name": "jugueteria",
+  "version": "0.1.0",
+  "description": "Taller local para diseñar y entrenar petbots",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

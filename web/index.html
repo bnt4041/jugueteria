@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>La Juguetería</title>
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+  <header>
+    <h1>La Juguetería</h1>
+    <label class="quien">Bot
+      <select id="bots"></select>
+    </label>
+    <button id="nuevo" type="button">Nuevo bot</button>
+    <nav>
+      <button type="button" data-sala="taller">Taller</button>
+      <button type="button" data-sala="aula">Aula</button>
+      <button type="button" data-sala="mundo">Mundo</button>
+    </nav>
+    <span id="cerebro" class="chapa"></span>
+  </header>
+
+  <p id="error" role="alert" hidden></p>
+
+  <main>
+    <section id="taller" hidden>
+      <form id="ficha" class="tarjeta">
+        <h2 id="titulo-ficha">Diseña tu bot</h2>
+        <label>Nombre <input name="nombre" maxlength="30" required autocomplete="off"></label>
+        <div class="fila">
+          <label>Forma de los ojos <select name="forma"></select></label>
+          <label>Color <input type="color" name="color" value="#1f2a37"></label>
+        </div>
+        <fieldset id="f-rasgos"><legend>Carácter de partida</legend></fieldset>
+        <fieldset id="f-cuerpo"><legend>Cuerpo</legend></fieldset>
+        <label>Reglas que nunca rompe (una por línea)
+          <textarea name="reglas" rows="4"></textarea>
+        </label>
+        <button type="submit" class="principal">Guardar</button>
+        <span id="guardado" role="status"></span>
+      </form>
+    </section>
+
+    <section id="aula" class="dos" hidden>
+      <div class="tarjeta">
+        <div class="cara" data-cara><i></i><i></i></div>
+        <p class="estado" data-estado></p>
+        <ol id="charla" aria-live="polite"></ol>
+        <form id="hablar" class="fila">
+          <input name="texto" maxlength="500" placeholder="Cuéntale algo" aria-label="Mensaje" autocomplete="off" required>
+          <button type="submit" class="principal">Decir</button>
+        </form>
+      </div>
+      <div class="columna">
+        <div class="tarjeta">
+          <h2>Carácter</h2>
+          <div id="barras"></div>
+          <ul id="cambios" class="lista"></ul>
+        </div>
+        <div class="tarjeta">
+          <h2>Cree haber aprendido</h2>
+          <ul id="pendientes" class="lista"></ul>
+        </div>
+        <div class="tarjeta">
+          <h2>Recuerdos</h2>
+          <form id="ensenar" class="fila">
+            <input name="texto" maxlength="240" placeholder="La abuela se llama Carmen" aria-label="Enseñar algo" autocomplete="off" required>
+            <button type="submit">Enseñar</button>
+          </form>
+          <ul id="recuerdos" class="lista"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="mundo" class="dos" hidden>
+      <div class="tarjeta">
+        <div id="cuarto">
+          <span class="sitio ventana">Ventana</span>
+          <span class="sitio puerta">Puerta</span>
+          <span class="sitio base">Base</span>
+          <div id="robot" class="cara mini" data-cara><i></i><i></i></div>
+        </div>
+        <div id="reaccion" aria-live="polite"></div>
+        <div id="sucesos" class="fila"></div>
+      </div>
+      <div class="columna">
+        <div class="tarjeta">
+          <h2>Cuerpo</h2>
+          <p class="nota">Quita una pieza y repite un suceso.</p>
+          <div id="piezas"></div>
+        </div>
+        <p class="nota">Lo que pasa aquí es un ensayo: pesa la mitad que lo vivido en el Aula.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

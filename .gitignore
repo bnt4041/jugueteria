@@ -1,0 +1,5 @@
+# Los bots y sus recuerdos son privados: no se suben.
+datos/
+
+node_modules/
+.env
