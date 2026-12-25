@@ -12,6 +12,8 @@ let enEspera = null; // mensaje enviado que aún no tiene respuesta
 let micro = null; // conversación por voz en marcha
 let audio = null; // lo que está sonando
 let parcial = ''; // lo que lleva dicho la respuesta que está llegando
+let camara = null; // el vídeo de la cámara, si está encendida
+let adjunta = null; // la foto elegida para enseñársela
 // Las frases se dicen en orden según llegan. Cambiar de tanda descarta las que queden.
 const voz = { tanda: 0, pendientes: 0, cola: Promise.resolve() };
 
@@ -105,7 +107,7 @@ async function hacer(fn, texto) {
 const accion = (nombre, datos, texto) => hacer(async () => { bot = await api(`bots/${bot.id}/${nombre}`, datos); }, texto);
 
 /** Decir algo o lanzar un suceso: cada frase se ve y se oye en cuanto llega. */
-async function turno(nombre, datos) {
+async function turno(nombre, datos, fase = 'está pensando') {
   if (ocupado) return false;
   callar();
   const { tanda } = voz;
@@ -127,10 +129,86 @@ async function turno(nombre, datos) {
     if (!ficha) throw new Error('La respuesta se ha cortado.');
     bot = ficha;
     // Lo que decide hacer al hablar, lo hace en el entorno virtual.
-    if (nombre === 'hablar') aula.hacer(bot.charla.at(-1)?.accion ?? 'ninguna');
-  }, `${bot.nombre} está pensando…`);
+    if (nombre === 'hablar') aula.hacer(bot.charla.at(-1)?.accion ?? 'ninguna', bot.charla.at(-1)?.punto);
+  }, `${bot.nombre} ${fase}…`);
   await voz.cola;
   return bien;
+}
+
+// --- Cámara, fotos y documentos ----------------------------------------------
+
+/** La imagen que hay delante, reducida: la que se analiza y una miniatura. */
+function foto() {
+  const origen = adjunta ? $('#ojo-foto') : camara && $('#ojo-video');
+  const ancho = origen?.naturalWidth || origen?.videoWidth;
+  if (!ancho) return null;
+  const alto = origen.naturalHeight || origen.videoHeight;
+  const reducir = (max, calidad) => {
+    const escala = Math.min(1, max / Math.max(ancho, alto));
+    const lienzo = el('canvas', { width: Math.round(ancho * escala), height: Math.round(alto * escala) });
+    lienzo.getContext('2d').drawImage(origen, 0, 0, lienzo.width, lienzo.height);
+    return lienzo.toDataURL('image/jpeg', calidad);
+  };
+  return { foto: reducir(1024, 0.85).split(',')[1], mini: reducir(160, 0.7) };
+}
+
+function pintarOjo() {
+  $('#ojo').hidden = !camara && !adjunta;
+  $('#ojo-video').hidden = Boolean(adjunta) || !camara;
+  $('#ojo-foto').hidden = !adjunta;
+  $('#camara').setAttribute('aria-pressed', String(Boolean(camara)));
+  $('#camara').textContent = camara ? 'Apagar cámara' : 'Cámara';
+}
+
+function cerrarOjo() {
+  camara?.getTracks().forEach((t) => t.stop());
+  camara = null;
+  $('#ojo-video').srcObject = null;
+  if (adjunta) URL.revokeObjectURL(adjunta);
+  adjunta = null;
+  pintarOjo();
+}
+
+async function encenderCamara() {
+  if (camara) return cerrarOjo();
+  cerrarOjo();
+  let entrada;
+  try {
+    entrada = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 } } });
+  } catch {
+    return mostrarError('No tengo permiso para usar la cámara, o no hay ninguna.');
+  }
+  camara = entrada;
+  const video = $('#ojo-video');
+  video.srcObject = entrada;
+  pintarOjo();
+  await video.play().catch(() => {});
+}
+
+async function adjuntar(archivo) {
+  if (!archivo || !bot) return;
+  if (!archivo.type.startsWith('image/')) {
+    await accion('documento', { titulo: archivo.name, texto: textoDe(archivo, await archivo.text()), enChat: true }, 'Leyendo el documento…');
+    return;
+  }
+  cerrarOjo();
+  adjunta = URL.createObjectURL(archivo);
+  const img = $('#ojo-foto');
+  img.src = adjunta;
+  try {
+    await img.decode();
+  } catch {
+    cerrarOjo();
+    return mostrarError('No puedo abrir esa imagen.');
+  }
+  pintarOjo();
+}
+
+/** Le enseña la foto: para preguntar qué es o para decirle quién o qué es. */
+async function ensenarFoto(datos) {
+  const imagen = foto();
+  if (!imagen) return mostrarError('Todavía no hay imagen.');
+  return turno('mirar', { ...imagen, ...datos }, 'está mirando');
 }
 
 // --- Voz -------------------------------------------------------------------
@@ -254,7 +332,7 @@ async function conversar() {
       const r = await pedir('oir', { method: 'POST', headers: { 'content-type': grabado.type }, body: grabado });
       const { texto } = await r.json();
       ponerFase(null);
-      if (texto && micro === sesion && !(await turno('hablar', { texto: texto.slice(0, 500) }))) break;
+      if (texto && micro === sesion && !(await turno('hablar', { texto: texto.slice(0, 500), ...foto() }))) break;
     }
   } catch (error) {
     mostrarError(error.message);
@@ -298,13 +376,27 @@ function valoracion(m) {
   return caja;
 }
 
+/** En el Aula, bajo la respuesta a algo que le han dicho: mostrarle cómo tenía que moverse. */
+function ensenarMovimiento(m) {
+  const i = bot.charla.indexOf(m);
+  const dicho = bot.charla[i - 1];
+  if (sala !== 'aula' || !bot.cuerpo.ruedas || dicho?.quien !== 'persona') return null;
+  return boton('Enseñar movimiento', () => aula.ensenar(dicho.texto.slice(0, 120)), { className: m.porAprender ? 'principal' : 'suelto' });
+}
+
 function burbuja(m) {
   const li = el('li', { className: m.quien });
+  if (m.foto) li.append(el('img', { src: m.foto, alt: 'Foto enseñada', className: 'mini' }));
   li.append(el('p', { textContent: m.sinVoz ? `(sin altavoz, solo lo piensa) ${m.texto}` : m.texto }));
   if (m.fuentes?.length) li.append(el('small', { className: 'nota', textContent: `Consultó: ${m.fuentes.join(', ')}` }));
   if (m.aviso) li.append(el('small', { textContent: m.aviso }));
   if (m.origen === 'ensayo') li.append(el('small', { className: 'chapa', textContent: 'ensayo' }));
-  if (m.quien === 'bot') li.append(valoracion(m));
+  if (m.quien === 'bot' && !m.vista) {
+    const caja = valoracion(m), ensenar = ensenarMovimiento(m);
+    li.append(caja);
+    // Va en la misma línea que las otras acciones, salvo cuando es justo lo que toca hacer.
+    if (ensenar) (ensenar.className === 'suelto' && caja.className === 'valorar' ? caja : li).append(ensenar);
+  }
   return li;
 }
 
@@ -333,6 +425,18 @@ function pintarAula() {
       boton('Aprobar', () => accion('pendiente', { id: p.id, aprobar: true })),
       boton('Descartar', () => accion('pendiente', { id: p.id, aprobar: false })));
   }) : [el('li', { className: 'nota', textContent: 'Nada pendiente.' })]));
+
+  const hace = { ir_punto: 'ir a un sitio', ir_puerta: 'ir a la puerta', ir_ventana: 'ir a la ventana', ir_base: 'ir a su base', ir_pelota: 'ir a la pelota', jugar_pelota: 'jugar con la pelota', pasear: 'pasear', ninguna: 'no moverse' };
+  $('#vistos').replaceChildren(...(bot.vistos.length ? bot.vistos.slice().reverse().map((v) =>
+    el('li', {},
+      v.foto ? el('img', { src: v.foto, alt: '', className: 'mini' }) : null,
+      el('span', { textContent: `${v.nombre} · ${v.tipo === 'persona' ? 'persona' : 'objeto'} · ${v.fotos} ${v.fotos === 1 ? 'foto' : 'fotos'}` }),
+      boton('Olvidar', () => accion('visto', { olvidar: v.id }))))
+    : [el('li', { className: 'nota', textContent: 'Nadie todavía. Enciende la cámara y enséñale algo.' })]));
+
+  $('#ordenes').replaceChildren(...(bot.ordenes.length ? bot.ordenes.slice().reverse().map((o) =>
+    el('li', {}, el('span', { textContent: `«${o.frase}» → ${hace[o.accion]}` }), boton('Olvidar', () => accion('orden', { olvidar: o.id }))))
+    : [el('li', { className: 'nota', textContent: 'Ninguna todavía.' })]));
 
   $('#recuerdos').replaceChildren(...bot.recuerdos.slice().reverse().map((r) =>
     el('li', {}, el('span', { textContent: r.texto }), boton('Olvidar', () => accion('olvidar', { id: r.id })))));
@@ -401,10 +505,12 @@ $('#visor').addEventListener('load', mandarOjos);
 const aula = crearAula({
   contar: (datos) => turno('practica', datos),
   guardar: (datos) => accion('movimiento', datos),
+  ensenarOrden: (datos) => accion('orden', datos),
 });
 
 function pintar() {
   document.body.dataset.sala = sala;
+  $('#titulo-pagina').textContent = $(`nav button[data-sala="${sala}"]`).textContent;
   for (const s of $$('main section')) s.hidden = s.id !== sala;
   for (const b of $$('nav button')) {
     b.setAttribute('aria-current', b.dataset.sala === sala ? 'page' : 'false');
@@ -412,7 +518,10 @@ function pintar() {
   }
   $('#titulo-ficha').textContent = bot ? `Diseño de ${bot.nombre}` : 'Diseña tu bot';
   pintarEstado();
-  if (sala !== 'aula' || !bot) aula.ocultar();
+  if (sala !== 'aula' || !bot) {
+    aula.ocultar();
+    if (camara || adjunta) cerrarOjo();
+  }
   if (!bot) return;
   pintarCara();
   if (sala === 'aula') {
@@ -522,6 +631,7 @@ async function cargarLista() {
 
 async function abrir(id) {
   dejarDeConversar();
+  cerrarOjo();
   callar();
   bot = await api(`bots/${id}`);
   $('#bots').value = id;
@@ -554,7 +664,27 @@ $('#hablar').onsubmit = async (e) => {
   const texto = campo.value;
   if (ocupado) return;
   campo.value = '';
-  if (!(await turno('hablar', { texto }))) campo.value = texto;
+  // Con una foto elegida, lo que escribas va sobre ella; con la cámara, solo si preguntas por lo que hay.
+  const bien = adjunta ? await ensenarFoto({ texto }) : await turno('hablar', { texto, ...foto() });
+  if (!bien) campo.value = texto;
+};
+$('#camara').onclick = encenderCamara;
+$('#adjuntar').onclick = () => $('#adjunto').click();
+$('#adjunto').onchange = async (e) => {
+  await adjuntar(e.target.files[0]);
+  e.target.value = '';
+};
+$('#ojo-cerrar').onclick = cerrarOjo;
+$('#ojo-mirar').onclick = () => ensenarFoto({});
+$('#ojo-ensenar').onsubmit = async (e) => {
+  e.preventDefault();
+  const campo = e.target.elements.nombre;
+  const nombre = campo.value.trim();
+  if (!nombre) {
+    mostrarError('Escribe primero cómo se llama.');
+    return campo.focus();
+  }
+  if (await ensenarFoto({ ensenar: { nombre, tipo: e.submitter.value } })) campo.value = '';
 };
 $('#ensenar').onsubmit = async (e) => {
   e.preventDefault();

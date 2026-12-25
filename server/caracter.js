@@ -1,6 +1,7 @@
 // La ficha de un bot y las únicas formas en que puede cambiar su carácter.
 import { randomUUID } from 'node:crypto';
 import { COMPONENTES, DE_SERIE } from './cuerpo.js';
+import { claves, ENSENABLES, frasear } from './ordenes.js';
 import { ESCENARIOS, PESOS } from '../web/simulador.js';
 
 export const RASGOS = { curiosidad: 'Curiosidad', timidez: 'Timidez', humor: 'Humor', carino: 'Cariño' };
@@ -16,6 +17,7 @@ const MAX_RECUERDOS = 200;
 const MAX_CAMBIOS = 40;
 const MAX_PENDIENTES = 20;
 const MAX_DOCUMENTOS = 50;
+const MAX_ORDENES = 100;
 export const MAX_TEXTO = 200_000;
 
 export class Invalido extends Error {}
@@ -72,6 +74,8 @@ export function completar(ficha) {
   ficha.contexto ??= '';
   ficha.documentos ??= [];
   ficha.movimiento ??= {};
+  ficha.ordenes ??= [];
+  ficha.vistos ??= [];
   ficha.diseno ??= disenoPorNombre(ficha.nombre);
   ficha.cuerpo = cuerpoDesde({}, ficha.cuerpo);
   return ficha;
@@ -99,6 +103,8 @@ export function nuevaFicha(datos = {}) {
     contexto: contextoDesde(datos.contexto),
     documentos: [],
     movimiento: {},
+    ordenes: [],
+    vistos: [],
     recuerdos: [],
     pendientes: [],
     cambios: [],
@@ -221,6 +227,25 @@ export function moverse(ficha, d) {
   ficha.movimiento[d.escenario] = {
     pesos: d.pesos, antes: cifra(d.antes, 100), limpio: cifra(d.limpio, 100), intentos: cifra(d.intentos, 1e9), fecha: ahora(),
   };
+}
+
+/** Apunta qué movimiento hacer al oír una frase; si ya tenía algo para ella, lo cambia. */
+export function ensenarOrden(ficha, d) {
+  const frase = texto(d.frase, 120, 'la frase');
+  if (!ENSENABLES.includes(d.accion)) throw new Invalido('Movimiento desconocido.');
+  const orden = { id: randomUUID().slice(0, 8), frase, accion: d.accion, fecha: ahora() };
+  if (d.accion === 'ir_punto') {
+    const { x, y } = d.punto ?? {};
+    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 1.7 || Math.abs(y) > 1.4) throw new Invalido('Ese sitio está fuera del cuarto.');
+    orden.punto = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+  }
+  const suyas = claves(frase, ficha.nombre).join(' ');
+  const misma = (o) => frasear(o.frase) === frasear(frase) || (suyas !== '' && claves(o.frase, ficha.nombre).join(' ') === suyas);
+  ficha.ordenes = [...ficha.ordenes.filter((o) => !misma(o)), orden].slice(-MAX_ORDENES);
+}
+
+export function olvidarOrden(ficha, id) {
+  ficha.ordenes = ficha.ordenes.filter((o) => o.id !== id);
 }
 
 /** Valida un documento nuevo y lo apunta en la ficha; el texto se guarda aparte. */

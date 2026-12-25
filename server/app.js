@@ -9,11 +9,15 @@ import { crearVoz, SinVoz } from './voz.js';
 import { porFrases } from './frases.js';
 import { ESCENARIOS } from '../web/simulador.js';
 import { accionesPosibles, COMPONENTES, contarPractica, loQuePiden, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
+import { buscarOrden, pideUnSitio } from './ordenes.js';
+import { aprender, loQueEnsenan, olvidarVisto, pideMirar, reconocer } from './conocidos.js';
+import { crearVista, SinVista } from './vista.js';
 
 const WEB = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/estilos.css': ['estilos.css', 'text/css'],
+  '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
   '/simulador.js': ['simulador.js', 'text/javascript'],
   '/escena.js': ['escena.js', 'text/javascript'],
   '/aula-virtual.js': ['aula-virtual.js', 'text/javascript'],
@@ -47,7 +51,7 @@ async function cuerpoJson(req, max = 20_000) {
 const cabeceras = (tipo) => ({
   'content-type': tipo.startsWith('audio/') ? tipo : `${tipo}; charset=utf-8`,
   'cache-control': 'no-store',
-  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:",
+  'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:; img-src 'self' data: blob:",
   'x-content-type-options': 'nosniff',
 });
 
@@ -83,18 +87,32 @@ function enVivo(res, voz) {
   };
 }
 
-export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz() }) {
+export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz(), vista = crearVista() }) {
   const almacen = crearAlmacen(datos);
 
   /** Un turno completo: lo que entra, lo que contesta el bot y lo que cree haber aprendido. */
   async function turno(ficha, entrada, origen, { conVoz, vivo } = {}) {
     const puedeMoverse = (entrada.tipo === 'suceso' && entrada.suceso !== 'practica') || pideMoverse(entrada.texto);
-    const pedido = entrada.tipo === 'charla' && ficha.cuerpo.ruedas ? loQuePiden(entrada.texto) : null;
+    const conRuedas = entrada.tipo === 'charla' && ficha.cuerpo.ruedas;
+    // Lo que le han enseñado manda sobre todo lo demás.
+    const aprendida = conRuedas ? buscarOrden(ficha.ordenes, entrada.texto, ficha.nombre) : null;
+    const pedido = conRuedas && !aprendida ? loQuePiden(entrada.texto) : null;
+    // Sin pasar por el modelo: lo aprendido se hace tal cual, y lo que no sabe lo dice en vez de inventar.
+    let fija = null;
+    if (aprendida) {
+      fija = { texto: aprendida.accion === 'ninguna' ? 'Vale, me quedo quieto.' : '¡Voy! Eso me lo enseñaste.', emocion: 'alegre', accion: aprendida.accion };
+    } else if (conRuedas && !pedido && pideUnSitio(entrada.texto) && !temaBuscado(entrada.texto)) {
+      fija = { texto: 'Todavía no sé ir ahí. ¿Me enseñas?', emocion: 'curioso', accion: 'ninguna', porAprender: true };
+    }
+    // Preguntar por lo que se ve sin enseñarle nada: que no se lo invente.
+    if (!fija && entrada.tipo === 'charla' && ficha.cuerpo.camara && pideMirar(entrada.texto)) {
+      fija = { texto: 'Enciende la cámara o mándame una foto y te lo digo.', emocion: 'curioso', accion: 'ninguna' };
+    }
     const acciones = pedido ? ['ninguna', pedido] : puedeMoverse ? accionesPosibles(ficha.cuerpo) : ['ninguna'];
 
     // Lo que puede consultar: sus documentos y, si tiene internet y se lo piden, Wikipedia.
     // «Busca la pelota» es una orden, no una consulta.
-    const tema = entrada.tipo === 'charla' && !pedido ? temaBuscado(entrada.texto) : null;
+    const tema = entrada.tipo === 'charla' && !pedido && !fija ? temaBuscado(entrada.texto) : null;
     let hallazgo;
     let nota;
     let sinRed;
@@ -107,18 +125,19 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
         sinRed = 'No he podido consultar Wikipedia.';
       }
     }
-    const consulta = entrada.tipo === 'charla' ? buscar(await almacen.biblioteca(ficha.id), entrada.texto) : [];
+    const consulta = entrada.tipo === 'charla' && !fija ? buscar(await almacen.biblioteca(ficha.id), entrada.texto) : [];
     if (hallazgo) consulta.unshift({ titulo: `Wikipedia: ${hallazgo.titulo}`, texto: hallazgo.texto.slice(0, 1500) });
 
     const hablante = conVoz === true && ficha.cuerpo.altavoz ? ficha.voz.hablante : undefined;
     const frases = vivo && porFrases((frase) => vivo.frase(frase, hablante));
-    const r = await cerebro.responder({ ficha, entrada, acciones, consulta, nota, alTexto: frases?.avanzar });
+    const r = fija ? { ...fija, rasgo: 'curiosidad', cerebro: 'ordenes' }
+      : await cerebro.responder({ ficha, entrada, acciones, consulta, nota, alTexto: frases?.avanzar });
     frases?.terminar(r.texto);
     if (pedido) r.accion = pedido;
     const fuentes = [...new Set(consulta.map((x) => x.titulo))];
     c.anotar(ficha, { quien: entrada.tipo === 'suceso' ? 'mundo' : 'persona', texto: entrada.texto, origen });
     c.anotar(ficha, {
-      quien: 'bot', texto: r.texto, emocion: r.emocion, accion: r.accion, rasgo: r.rasgo,
+      quien: 'bot', texto: r.texto, emocion: r.emocion, accion: r.accion, punto: aprendida?.punto, porAprender: r.porAprender, rasgo: r.rasgo,
       sinVoz: !ficha.cuerpo.altavoz, aviso: r.aviso ?? sinRed, fuentes, origen,
     });
     if (hallazgo) {
@@ -132,6 +151,61 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     await almacen.diario(ficha.id, { origen, entrada: entrada.texto, respuesta: r.texto, accion: r.accion, cerebro: r.cerebro });
   }
 
+  /** Un turno mirando una foto: aprende quién o qué es, o dice lo que reconoce. */
+  async function mirar(ficha, d, vivo) {
+    const dicho = typeof d.texto === 'string' ? d.texto.trim().slice(0, 500) : '';
+    const hablante = d.voz === true && ficha.cuerpo.altavoz ? ficha.voz.hablante : undefined;
+    const mini = typeof d.mini === 'string' && d.mini.startsWith('data:image/jpeg;base64,') && d.mini.length < 30_000 ? d.mini : undefined;
+    let ensenar = d.ensenar ?? loQueEnsenan(dicho);
+    let emocion = 'curioso';
+    let respuesta;
+
+    if (!ficha.cuerpo.camara) respuesta = 'No tengo cámara para verlo.';
+    else {
+      const base64 = c.texto(d.foto, 2_000_000, 'la foto');
+      const mirada = await vista.mirar(Buffer.from(base64, 'base64'));
+      const muestras = await almacen.muestras(ficha.id);
+      if (ensenar) {
+        const tipo = ensenar.tipo ?? (mirada.caras.length ? 'persona' : 'cosa');
+        try {
+          const { visto, muestras: nuevas } = aprender(ficha, muestras, { nombre: ensenar.nombre, tipo, foto: mini }, mirada);
+          await almacen.guardarMuestras(ficha.id, nuevas);
+          await almacen.diario(ficha.id, { conoce: visto.nombre, tipo });
+          emocion = 'alegre';
+          respuesta = tipo === 'persona' ? `Encantado, ${visto.nombre}. Ya sé cómo eres.` : `Vale, esto es «${visto.nombre}». Me lo apunto.`;
+          if (visto.fotos < 3) respuesta += ' Enséñamelo desde otro lado para reconocerlo mejor.';
+        } catch (error) {
+          if (!(error instanceof c.Invalido) || d.ensenar) throw error;
+          respuesta = error.message;
+        }
+      } else {
+        const { personas, desconocidos, cosa } = reconocer(ficha, muestras, mirada);
+        const partes = [];
+        if (personas.length) partes.push(`Veo a ${personas.join(' y a ')}.`);
+        if (cosa) partes.push(`Eso es «${cosa.nombre}».`);
+        if (partes.length) emocion = 'alegre';
+        // Se describe si no reconoce nada o si le preguntan algo que no es solo un nombre.
+        const abierta = dicho && !/\b(quien|que es|reconoces|conoces)\b/i.test(dicho.normalize('NFD').replace(/\p{Diacritic}/gu, ''));
+        if (!partes.length || abierta) {
+          const descripcion = await vista.describir(base64, abierta ? dicho : '');
+          if (descripcion) partes.push(descripcion);
+        }
+        if (!personas.length && !cosa) {
+          if (desconocidos) partes.push('A quien veo no lo conozco todavía. ¿Quién es?');
+          else partes.push(partes.length ? '¿Me dices cómo se llama?' : 'No sé qué es. ¿Me lo enseñas?');
+        }
+        respuesta = partes.join(' ');
+      }
+    }
+
+    const frases = vivo && porFrases((frase) => vivo.frase(frase, hablante), 800);
+    frases?.terminar(respuesta);
+    const porDefecto = ensenar ? `Esto es ${ensenar.nombre}` : '¿Qué ves?';
+    c.anotar(ficha, { quien: 'persona', texto: dicho || porDefecto, foto: mini, origen: 'vivido' });
+    c.anotar(ficha, { quien: 'bot', texto: respuesta, emocion, accion: 'ninguna', rasgo: 'curiosidad', vista: true, sinVoz: !ficha.cuerpo.altavoz, origen: 'vivido' });
+    await almacen.diario(ficha.id, { origen: 'vivido', entrada: dicho || porDefecto, respuesta, cerebro: 'vista' });
+  }
+
   async function archivar(ficha, datosDoc) {
     const documento = c.catalogar(ficha, datosDoc);
     await almacen.guardarBiblioteca(ficha.id, [...(await almacen.biblioteca(ficha.id)), documento]);
@@ -139,13 +213,28 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
   }
 
   const acciones = {
-    documento: async (ficha, d) => archivar(ficha, { titulo: d.titulo, texto: d.texto }),
+    documento: async (ficha, d) => {
+      await archivar(ficha, { titulo: d.titulo, texto: d.texto });
+      if (d.enChat !== true) return;
+      const { titulo } = ficha.documentos.at(-1);
+      c.anotar(ficha, { quien: 'persona', texto: `Te mando «${titulo}»`, origen: 'vivido' });
+      c.anotar(ficha, { quien: 'bot', texto: 'Leído y guardado en mi biblioteca. Pregúntame lo que quieras.', emocion: 'alegre', accion: 'ninguna', rasgo: 'curiosidad', vista: true, sinVoz: !ficha.cuerpo.altavoz, origen: 'vivido' });
+    },
+    mirar,
+    visto: async (ficha, d) => {
+      await almacen.guardarMuestras(ficha.id, olvidarVisto(ficha, await almacen.muestras(ficha.id), d.olvidar));
+    },
     pagina: async (ficha, d) => archivar(ficha, await internet.leerPagina(c.texto(d.url, 500, 'la dirección'))),
     'borrar-documento': async (ficha, d) => {
       ficha.documentos = ficha.documentos.filter((x) => x.id !== d.id);
       await almacen.guardarBiblioteca(ficha.id, (await almacen.biblioteca(ficha.id)).filter((x) => x.id !== d.id));
     },
-    hablar: async (ficha, d, vivo) => turno(ficha, { tipo: 'charla', texto: c.texto(d.texto, 500, 'el mensaje') }, 'vivido', { conVoz: d.voz, vivo }),
+    hablar: async (ficha, d, vivo) => {
+      const dicho = c.texto(d.texto, 500, 'el mensaje');
+      // Con la cámara encendida, solo mira si lo que le dicen va de lo que hay delante.
+      if (d.foto && (pideMirar(dicho) || loQueEnsenan(dicho))) return mirar(ficha, d, vivo);
+      return turno(ficha, { tipo: 'charla', texto: dicho }, 'vivido', { conVoz: d.voz, vivo });
+    },
     suceso: async (ficha, d, vivo) => {
       if (!Object.hasOwn(SUCESOS, d.suceso)) throw new c.Invalido('Suceso desconocido.');
       const p = percibir(ficha.cuerpo, d.suceso);
@@ -164,6 +253,11 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     valorar: async (ficha, d) => {
       c.valorar(ficha, d.mensaje, d.signo, d.correccion);
       await almacen.diario(ficha.id, { valoracion: d.signo, mensaje: d.mensaje, correccion: d.correccion });
+    },
+    orden: async (ficha, d) => {
+      if (d.olvidar) return c.olvidarOrden(ficha, d.olvidar);
+      c.ensenarOrden(ficha, d);
+      await almacen.diario(ficha.id, { orden: d.frase, accion: d.accion, punto: d.punto });
     },
     ensenar: async (ficha, d) => {
       c.recordar(ficha, d.texto);
@@ -191,7 +285,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       return { texto: await voz.transcribir(await cuerpoCrudo(req, 5_000_000)) };
     }
     if (recurso === 'estado' && get && !id) {
-      return { voz: await voz.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, disenos: c.DISENOS, margen: c.MARGEN };
+      return { voz: await voz.estado(), vista: await vista.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, disenos: c.DISENOS, margen: c.MARGEN };
     }
     if (recurso === 'bots' && !id) {
       if (get) return almacen.listar();
@@ -209,7 +303,8 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       }
     }
     if (recurso === 'bots' && id && req.method === 'POST' && Object.hasOwn(acciones, accion)) {
-      const d = await cuerpoJson(req, accion === 'documento' ? 1_500_000 : 20_000);
+      const grande = { documento: 1_500_000, hablar: 2_500_000, mirar: 2_500_000 };
+      const d = await cuerpoJson(req, grande[accion] ?? 20_000);
       return almacen.cambiar(id, (f) => acciones[accion](f, d, vivo));
     }
     throw new NoExiste('No existe.');
@@ -248,7 +343,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     } catch (error) {
       if (error instanceof c.Invalido) return fallo(400, error.message);
       if (error instanceof NoExiste) return fallo(404, error.message);
-      if (error instanceof SinVoz) return fallo(503, error.message);
+      if (error instanceof SinVoz || error instanceof SinVista) return fallo(503, error.message);
       console.error(error);
       fallo(500, 'Algo ha fallado en el servidor.');
     }

@@ -37,8 +37,8 @@ export function accionesPosibles(cuerpo) {
   return cuerpo.ruedas ? ['ninguna', 'ir_puerta', 'ir_ventana', 'ir_base', 'pasear'] : ['ninguna'];
 }
 
-const plano = (texto) => texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
-const ORDEN = /\b(ve|vete|ven|anda|muevete|pasea|vuelve|acercate|sal)\b/;
+export const plano = (texto) => texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+const ORDEN = /\b(ve|vete|ven|anda|muevete|pasea|vuelve|acercate|sal|ponte)\b/;
 
 /** Charlando solo se mueve si se lo piden: los modelos pequeños eligen acciones al azar. */
 export function pideMoverse(texto) {

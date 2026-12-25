@@ -421,11 +421,6 @@ export function aPorLaPelota(sim, juego, pesos, opciones, previa) {
   const lejos = Math.hypot(p.x - sim.x, p.y - sim.y);
   // De cerca va derecho: lo entrenado le enseñó a esquivar, y la pelota es justo lo que busca.
   const orden = decidir(sim, lejos > 0.5 ? pesos : null, opciones, previa);
-  // Lo que ve sin contar la pelota: eso sí hay que esquivarlo, y más el lado que esté más cerca.
-  const cosas = mirar({ ...sim, mundo: { ...sim.mundo, pelotas: [] } }, opciones.camara);
-  const der = Math.min(...cosas.slice(0, 3)), izq = Math.min(...cosas.slice(4));
-  const margen = Math.min(0.2, lejos);
-  orden.giro = limitar(orden.giro + 2 * (Math.max(0, margen - der) - Math.max(0, margen - izq)), -1, 1);
   const rapidez = Math.hypot(p.vx, p.vy);
   if (!juego.quiere) {
     orden.avance = Math.min(orden.avance, Math.max(0.2, (lejos - 0.2) * 2.5)); // llega despacio para no golpearla
@@ -437,18 +432,37 @@ export function aPorLaPelota(sim, juego, pesos, opciones, previa) {
     juego.fin = juego.toques >= juego.quiere;
   }
   juego.rapidez = rapidez;
-  // Si empuja sin avanzar, recula girando hacia donde haya más sitio y lo intenta por ahí.
-  juego.atasco = orden.avance > 0.15 && Math.abs(sim.v) < 0.05 ? (juego.atasco ?? 0) + 1 : 0;
-  if (juego.atasco > 10) {
-    juego.recula = 16;
-    juego.lado = izq > der ? -0.3 : 0.3; // marcha atrás, el morro va hacia el lado contrario del giro
-    juego.atasco = 0;
+  return juego.fin ? orden : sortear(sim, juego, orden, lejos, opciones.camara);
+}
+
+/**
+ * El instinto no esquiva: aparta el morro de lo que tiene más cerca y, si empuja sin avanzar,
+ * recula girando hacia donde haya más sitio. La pelota no cuenta como estorbo.
+ */
+function sortear(sim, estado, orden, lejos, camara) {
+  const cosas = mirar({ ...sim, mundo: { ...sim.mundo, pelotas: [] } }, camara);
+  const der = Math.min(...cosas.slice(0, 3)), izq = Math.min(...cosas.slice(4));
+  const margen = Math.min(0.2, lejos);
+  const giro = limitar(orden.giro + 2 * (Math.max(0, margen - der) - Math.max(0, margen - izq)), -1, 1);
+  estado.atasco = orden.avance > 0.15 && Math.abs(sim.v) < 0.05 ? (estado.atasco ?? 0) + 1 : 0;
+  if (estado.atasco > 10) {
+    estado.recula = 16;
+    estado.lado = izq > der ? -0.3 : 0.3; // marcha atrás, el morro va hacia el lado contrario del giro
+    estado.atasco = 0;
   }
-  if (juego.recula > 0 && !juego.fin) {
-    juego.recula--;
-    return { avance: -0.5, giro: juego.lado };
+  if (estado.recula > 0) {
+    estado.recula--;
+    return { avance: -0.5, giro: estado.lado };
   }
-  return orden;
+  return { avance: orden.avance, giro };
+}
+
+/** Va a un sitio enseñado. Si ha entrenado, se fía de lo aprendido. */
+export function aPunto(sim, estado, pesos, opciones, previa) {
+  const orden = decidir(sim, pesos, opciones, previa);
+  if (pesos) return orden;
+  const { meta } = sim.mundo;
+  return sortear(sim, estado, orden, Math.hypot(meta.x - sim.x, meta.y - sim.y), opciones.camara);
 }
 
 export const enMeta = (sim) =>Math.hypot(sim.mundo.meta.x - sim.x, sim.mundo.meta.y - sim.y) < sim.mundo.meta.radio;

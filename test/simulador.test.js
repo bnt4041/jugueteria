@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as s from '../web/simulador.js';
 import * as c from '../server/caracter.js';
 import { contarPractica, loQuePiden } from '../server/cuerpo.js';
+import { buscarOrden, pideUnSitio } from '../server/ordenes.js';
 import { crearCerebro } from '../server/cerebro/index.js';
 
 const rodar = (sim, orden, segundos) => { for (let i = 0; i < segundos * 60; i++) s.paso(sim, orden); return sim; };
@@ -110,4 +111,36 @@ test('va hasta la pelota y, si juega, le da tres toques', () => {
     if (quiere) assert.ok(Math.hypot(p.x - antes.x, p.y - antes.y) > 0.3, 'la pelota se ha movido');
     else assert.ok(Math.hypot(p.x - antes.x, p.y - antes.y) < 0.02, 'no la golpea');
   }
+});
+
+test('lo enseñado se reconoce aunque se diga de otra manera, y la orden concreta gana', () => {
+  const ficha = c.nuevaFicha({ nombre: 'Pipo' });
+  c.ensenarOrden(ficha, { frase: 'ponte debajo de la mesa', accion: 'ir_punto', punto: { x: 0.68, y: 0.55 } });
+  const oye = (frase) => buscarOrden(ficha.ordenes, frase, 'Pipo')?.accion ?? null;
+  assert.equal(oye('Pipo, pero muévete y ponte debajo de la mesa'), 'ir_punto');
+  assert.equal(oye('muévete hacia la mesa'), null);
+  assert.equal(oye('no te pongas debajo de la mesa'), null);
+  assert.equal(oye('¿qué hay debajo de la mesa grande?'), null);
+  c.ensenarOrden(ficha, { frase: 've a la mesa', accion: 'ir_ventana' });
+  assert.equal(oye('muévete hacia la mesa'), 'ir_ventana');
+  assert.equal(oye('ponte debajo de la mesa'), 'ir_punto');
+  c.ensenarOrden(ficha, { frase: 'Ponte debajo de la mesa, por favor', accion: 'ninguna' });
+  assert.equal(ficha.ordenes.length, 2);
+  assert.equal(oye('ponte debajo de la mesa'), 'ninguna');
+  assert.throws(() => c.ensenarOrden(ficha, { frase: 'vuela', accion: 'volar' }), c.Invalido);
+  assert.equal(pideUnSitio('ponte debajo de la mesa'), true);
+  assert.equal(pideUnSitio('vuelve a contármelo'), false);
+});
+
+test('llega a un sitio enseñado debajo de la mesa', () => {
+  const mundo = s.crearMundo('casa');
+  mundo.meta = { ...mundo.meta, x: 0.68, y: 0.55 };
+  const sim = s.crearSim(mundo);
+  const estado = {};
+  let orden = { avance: 0, giro: 0 };
+  for (let i = 0; sim.tiempo < s.LIMITE && !s.enMeta(sim); i++) {
+    if (i % 3 === 0) orden = s.aPunto(sim, estado, null, s.estilo(), orden);
+    s.paso(sim, orden);
+  }
+  assert.ok(s.enMeta(sim), `se queda en (${sim.x.toFixed(2)}, ${sim.y.toFixed(2)})`);
 });

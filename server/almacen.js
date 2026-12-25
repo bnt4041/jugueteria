@@ -33,10 +33,10 @@ export function crearAlmacen(raiz) {
 
   const guardar = (ficha) => escribir(ficha.id, 'ficha.json', ficha);
 
-  /** Los textos completos van aparte para no cargar la ficha. */
-  async function biblioteca(id) {
+  /** Lo voluminoso (textos, rasgos de las fotos) va aparte para no cargar la ficha. */
+  async function aparte(id, archivo) {
     try {
-      return JSON.parse(await readFile(join(carpeta(id), 'biblioteca.json'), 'utf8'));
+      return JSON.parse(await readFile(join(carpeta(id), archivo), 'utf8'));
     } catch (error) {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -46,7 +46,9 @@ export function crearAlmacen(raiz) {
   return {
     leer,
     guardar,
-    biblioteca,
+    biblioteca: (id) => aparte(id, 'biblioteca.json'),
+    muestras: (id) => aparte(id, 'vista.json'),
+    guardarMuestras: (id, muestras) => escribir(id, 'vista.json', muestras),
     guardarBiblioteca: (id, documentos) => escribir(id, 'biblioteca.json', documentos),
 
     async listar() {

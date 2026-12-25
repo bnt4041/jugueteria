@@ -1,5 +1,5 @@
 // Los mandos del entorno virtual: conducir, dejarle ir solo, entrenar y ver cómo va.
-import { aPorLaPelota, crearMundo, crearSim, decidir, empujar, enMeta, ESCENARIOS, estilo, hueco, LIMITE, mirar, paso, VISTA } from './simulador.js';
+import { aPorLaPelota, aPunto, crearMundo, crearSim, decidir, empujar, enMeta, ESCENARIOS, estilo, hueco, LIMITE, mirar, paso, VISTA } from './simulador.js';
 import { crearEscena } from './escena.js';
 
 const $ = (s) => document.querySelector(s);
@@ -9,7 +9,7 @@ const PELOTA = { ir_pelota: 0, jugar_pelota: 3 }; // toques que le da
 const PASO = 1 / 60;
 const numero = (x, d = 0) => x.toLocaleString('es', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export function crearAula({ contar, guardar }) {
+export function crearAula({ contar, guardar, ensenarOrden }) {
   const lienzo = $('#v-lienzo'), escena = crearEscena(lienzo);
   let bot = null, visible = false, cuerpoPuesto = null;
   let escenario = 'casa', semilla = 0, sim = null;
@@ -19,6 +19,8 @@ export function crearAula({ contar, guardar }) {
   let taller = null; // entrenamiento en marcha: { hilo, curva, pesos }
   let propuesta = null; // lo entrenado que espera a que alguien lo apruebe
   let juego = null; // yendo a por la pelota
+  let ruta = null; // yendo a un sitio enseñado
+  let leccion = null; // la frase que se le está enseñando
   const pulsadas = new Set();
 
   const opciones = () => ({ ...estilo(bot.rasgos), camara: bot.cuerpo.camara });
@@ -32,15 +34,16 @@ export function crearAula({ contar, guardar }) {
     const mundo = crearMundo(escenario, semilla || 1, { variar: semilla > 0 });
     if (meta) mundo.meta = meta;
     sim = crearSim(mundo);
-    rastro = []; resultado = null; gesto = null; juego = null; orden = { avance: 0, giro: 0 };
+    rastro = []; resultado = null; gesto = null; juego = null; ruta = null; orden = { avance: 0, giro: 0 };
     sucio = true;
   }
-  function parar() { dejarPelota(); modo = 'quieto'; paseo = 0; orden = { avance: 0, giro: 0 }; pulsadas.clear(); }
+  function parar() { dejarPelota(); ruta = null; modo = 'quieto'; paseo = 0; orden = { avance: 0, giro: 0 }; pulsadas.clear(); }
   // Al dejar la pelota, la meta vuelve a ser la de antes.
   function dejarPelota() { if (juego) sim.mundo.meta = juego.meta; juego = null; }
 
   function irSolo(meta) {
     dejarPelota();
+    ruta = null;
     if (!sim || sim.volcado) montar();
     if (meta) sim.mundo.meta = { x: meta.x, y: meta.y, nombre: meta.nombre, radio: sim.mundo.meta.radio };
     else if (enMeta(sim)) montar(true);
@@ -60,7 +63,7 @@ export function crearAula({ contar, guardar }) {
   function acabar(llego) {
     if (modo === 'ensayo') { ensayar(); return; }
     if (llego && paseo > 1) { paseo--; irSolo(alAzar()); return; }
-    resultado = { escenario, llego, choques: sim.choques, segundos: Math.round(sim.tiempo * 10) / 10, volcado: sim.volcado, solo: modo === 'solo' && !juego, juego: juego && { ...juego } };
+    resultado = { escenario, llego, choques: sim.choques, segundos: Math.round(sim.tiempo * 10) / 10, volcado: sim.volcado, solo: modo === 'solo' && !juego && !leccion, juego: juego && { ...juego } };
     gesto = sim.volcado || !llego ? 'triste' : 'alegre';
     parar(); ponerOjos(); pintar();
   }
@@ -80,7 +83,8 @@ export function crearAula({ contar, guardar }) {
       if (pasos % 6 === 0 && !sim.volcado && Math.hypot(sim.x - (rastro.at(-1)?.[0] ?? 9), sim.y - (rastro.at(-1)?.[1] ?? 9)) > 0.03) rastro = [...rastro.slice(-400), [sim.x, sim.y]];
       const rodando = modo === 'solo' || modo === 'ensayo';
       if (modo !== 'quieto' && sim.volcado && Math.abs(sim.balanceo) > 1.45) { acabar(false); break; }
-      if (juego ? juego.fin : (rodando || modo === 'manual') && enMeta(sim)) { acabar(true); break; }
+      // Mientras se le enseña, conducirlo a mano no se corta al pisar la meta anterior.
+      if (juego ? juego.fin : (rodando || (modo === 'manual' && !leccion)) && enMeta(sim)) { acabar(true); break; }
       if (rodando && sim.tiempo > LIMITE) { acabar(false); break; }
     }
     const girando = escena.mira.modo === 'seguir' && Math.abs(Math.sin(sim.rumbo - (escena.mira.detras ?? 9))) > 0.002;
@@ -99,7 +103,8 @@ export function crearAula({ contar, guardar }) {
       for (const k of ['avance', 'giro']) orden[k] += (quiere[k] - orden[k]) * (quiere[k] ? 0.3 : 0.5);
       if (!pulsadas.size && Math.abs(orden.avance) + Math.abs(orden.giro) < 0.02) { orden = { avance: 0, giro: 0 }; modo = 'quieto'; }
     } else if (modo === 'quieto') orden = { avance: 0, giro: 0 };
-    else orden = juego ? aPorLaPelota(sim, juego, pesos(), opciones(), orden) : decidir(sim, pesos(), opciones(), orden);
+    else if (juego) orden = aPorLaPelota(sim, juego, pesos(), opciones(), orden);
+    else orden = ruta ? aPunto(sim, ruta, pesos(), opciones(), orden) : decidir(sim, pesos(), opciones(), orden);
   }
 
   let susto = 0;
@@ -158,6 +163,11 @@ export function crearAula({ contar, guardar }) {
     $('#v-sitios').hidden = escenario !== 'casa';
     $('#v-nota').textContent = !ruedas ? 'Sin ruedas no puede moverse. Pónselas en el Taller.'
       : `${ESCENARIOS[escenario].nota} ${bot.cuerpo.camara ? 'Pulsa en el suelo para mandarlo allí.' : 'Sin cámara va a ciegas.'}`;
+
+    $('#v-leccion').hidden = !leccion;
+    if (leccion) {
+      $('#l-texto').textContent = `Enseñándole «${leccion.frase}». Pulsa en el suelo donde debe ir, o condúcelo, y luego «Es aquí».`;
+    }
 
     const caja = $('#v-resultado');
     caja.replaceChildren();
@@ -268,6 +278,23 @@ export function crearAula({ contar, guardar }) {
     taller = null; parar();
   }
 
+  // --- Enseñarle una orden ---
+  async function aprender(datos) {
+    const { frase } = leccion;
+    if (!(await ensenarOrden({ frase, ...datos }))) return false;
+    leccion = null; resultado = null;
+    pintar();
+    $('#v-resultado').textContent = `Aprendido. La próxima vez que oiga «${frase}», hará esto.`;
+    return true;
+  }
+  $('#l-aqui').onclick = () => { const punto = { x: sim.x, y: sim.y }; parar(); aprender({ accion: 'ir_punto', punto }); };
+  $('#l-accion').onchange = async (e) => {
+    const accion = e.target.value;
+    e.target.value = '';
+    if (accion && await aprender({ accion })) api.hacer(accion);
+  };
+  $('#l-cancelar').onclick = () => { leccion = null; parar(); pintar(); };
+
   $('#e-ir').onclick = entrenar;
   $('#e-parar').onclick = () => { taller?.hilo.postMessage('parar'); $('#e-parar').disabled = true; };
   $('#e-ver').onclick = () => { semilla = 1 + Math.floor(Math.random() * 1e6); montar(); irSolo(); };
@@ -290,7 +317,7 @@ export function crearAula({ contar, guardar }) {
   $('#v-rayos').onchange = () => { sucio = true; };
   for (const b of document.querySelectorAll('#v-sitios button')) b.onclick = () => irSolo(sim.mundo.sitios[b.dataset.sitio]);
 
-  const pulsar = (t) => { if (taller || !bot?.cuerpo.ruedas || sim.volcado) return; pulsadas.add(t); if (modo !== 'manual') { dejarPelota(); modo = 'manual'; paseo = 0; resultado = null; pintar(); } };
+  const pulsar = (t) => { if (taller || !bot?.cuerpo.ruedas || sim.volcado) return; pulsadas.add(t); if (modo !== 'manual') { dejarPelota(); ruta = null; modo = 'manual'; paseo = 0; resultado = null; pintar(); } };
   for (const b of document.querySelectorAll('#v-mandos [data-tecla]')) {
     b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); pulsar(b.dataset.tecla); };
     b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => pulsadas.delete(b.dataset.tecla);
@@ -342,14 +369,14 @@ export function crearAula({ contar, guardar }) {
   if (!escena) {
     $('#practica').replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Este navegador no puede mostrar 3D (WebGL 2).' }));
     $('#entrenar').hidden = true;
-    return { mostrar() {}, ocultar() {}, hacer() {} };
+    return { mostrar() {}, ocultar() {}, hacer() {}, ensenar() {} };
   }
-  return {
+  const api = {
     /** La ficha ha cambiado o se entra en la sala. */
     mostrar(ficha) {
       if (ficha.id !== bot?.id) {
         dejarDeEntrenar();
-        propuesta = null; semilla = 0;
+        propuesta = null; leccion = null; semilla = 0;
         bot = ficha; montar();
       }
       bot = ficha;
@@ -360,8 +387,17 @@ export function crearAula({ contar, guardar }) {
     },
     ocultar() { visible = false; pulsadas.clear(); },
     /** Lo que el bot ha decidido hacer al hablar con él. */
-    hacer(accion) {
+    hacer(accion, punto) {
       if (taller || propuesta || !bot?.cuerpo.ruedas || accion === 'ninguna') return;
+      leccion = null;
+      if (accion === 'ir_punto') {
+        if (!punto) return;
+        if (escenario !== 'casa') { escenario = 'casa'; semilla = 0; montar(); }
+        paseo = 0;
+        irSolo(punto);
+        ruta = {};
+        return;
+      }
       const pelota = Object.hasOwn(PELOTA, accion);
       // Los sitios y la pelota solo están en el cuarto.
       if ((SITIO[accion] || pelota) && escenario !== 'casa') { escenario = 'casa'; semilla = 0; montar(); }
@@ -376,5 +412,17 @@ export function crearAula({ contar, guardar }) {
       }
       irSolo(SITIO[accion] ? sim.mundo.sitios[SITIO[accion]] : alAzar());
     },
+    /** Empieza la lección: a partir de aquí se le muestra qué hacer al oír esa frase. */
+    ensenar(frase) {
+      if (taller || propuesta || !bot?.cuerpo.ruedas) return;
+      parar();
+      if (escenario !== 'casa') { escenario = 'casa'; semilla = 0; montar(); }
+      if (sim.volcado) montar();
+      leccion = { frase };
+      resultado = null;
+      pintar();
+      $('#v-leccion').scrollIntoView({ block: 'nearest' });
+    },
   };
+  return api;
 }

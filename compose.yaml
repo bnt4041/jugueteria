@@ -39,6 +39,18 @@ services:
     command: uvicorn app:app --app-dir /oido --host 0.0.0.0 --port 9000
     restart: unless-stopped
 
+  # Ojos: reconoce caras y objetos en las fotos. Los modelos van dentro de la imagen.
+  vista:
+    image: jugueteria-vista
+    build: ./vista
+    pull_policy: never
+    ports:
+      - "127.0.0.1:4603:8200"
+    volumes:
+      - ./vista/app.py:/vista/app.py:ro
+    command: uvicorn app:app --app-dir /vista --host 0.0.0.0 --port 8200
+    restart: unless-stopped
+
 volumes:
   modelos:
   oido:

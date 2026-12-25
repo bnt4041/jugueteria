@@ -52,6 +52,9 @@ ${consulta.map((c) => `### ${c.titulo}\n${c.texto}`).join('\n\n')}
   return partes.join('\n\n');
 }
 
+/** El que describe lo que ve por la cámara. */
+export const OJOS = 'gemma3:4b';
+
 const TEXTO = /"texto"\s*:\s*"((?:[^"\\]|\\.)*)("?)/;
 
 /** El valor de «texto» en un JSON que todavía se está escribiendo. */
@@ -126,7 +129,8 @@ export function crearOllama({ url = 'http://127.0.0.1:11434', modelo, pedir = fe
         if (!r.ok) return null;
         const nombres = ((await r.json()).models ?? []).map((m) => m.name).filter((n) => !n.includes('embed'));
         if (modelo) return nombres.includes(modelo) ? modelo : null;
-        return nombres[0] ?? null;
+        // El modelo que mira fotos no es el que charla, aunque sea el último descargado.
+        return nombres.find((n) => n !== OJOS) ?? nombres[0] ?? null;
       } catch {
         return null;
       }
