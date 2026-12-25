@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as s from '../web/simulador.js';
 import * as c from '../server/caracter.js';
-import { contarPractica } from '../server/cuerpo.js';
+import { contarPractica, loQuePiden } from '../server/cuerpo.js';
 import { crearCerebro } from '../server/cerebro/index.js';
 
 const rodar = (sim, orden, segundos) => { for (let i = 0; i < segundos * 60; i++) s.paso(sim, orden); return sim; };
@@ -86,4 +86,28 @@ test('practicar se cuenta con palabras y deja un aprendizaje por aprobar', async
   const r = await crearCerebro().responder({ ficha: c.nuevaFicha({ nombre: 'Pipo' }), entrada, acciones: ['ninguna'] });
   assert.equal(r.rasgoAprendido, 'timidez');
   assert.equal(r.accion, 'ninguna');
+});
+
+test('entiende que le piden la pelota o un sitio', () => {
+  assert.equal(loQuePiden('ve hacia la pelota,por favor'), 'ir_pelota');
+  assert.equal(loQuePiden('Juega con la pelota'), 'jugar_pelota');
+  assert.equal(loQuePiden('Ve a la ventana'), 'ir_ventana');
+  assert.equal(loQuePiden('Me gusta tu pelota'), null);
+});
+
+test('va hasta la pelota y, si juega, le da tres toques', () => {
+  for (const quiere of [0, 3]) {
+    const sim = s.crearSim(s.crearMundo('casa'));
+    const juego = { quiere, toques: 0 };
+    const antes = { ...sim.mundo.pelotas[0] };
+    let orden = { avance: 0, giro: 0 };
+    for (let i = 0; sim.tiempo < s.LIMITE && !juego.fin; i++) {
+      if (i % 3 === 0) orden = s.aPorLaPelota(sim, juego, null, s.estilo(), orden);
+      s.paso(sim, orden);
+    }
+    const p = sim.mundo.pelotas[0];
+    assert.equal(juego.fin, true, `quiere ${quiere}: ${juego.toques} toques`);
+    if (quiere) assert.ok(Math.hypot(p.x - antes.x, p.y - antes.y) > 0.3, 'la pelota se ha movido');
+    else assert.ok(Math.hypot(p.x - antes.x, p.y - antes.y) < 0.02, 'no la golpea');
+  }
 });

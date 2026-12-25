@@ -8,7 +8,7 @@ import { crearInternet, temaBuscado } from './internet.js';
 import { crearVoz, SinVoz } from './voz.js';
 import { porFrases } from './frases.js';
 import { ESCENARIOS } from '../web/simulador.js';
-import { accionesPosibles, COMPONENTES, contarPractica, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
+import { accionesPosibles, COMPONENTES, contarPractica, loQuePiden, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
 
 const WEB = {
   '/': ['index.html', 'text/html'],
@@ -89,10 +89,12 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
   /** Un turno completo: lo que entra, lo que contesta el bot y lo que cree haber aprendido. */
   async function turno(ficha, entrada, origen, { conVoz, vivo } = {}) {
     const puedeMoverse = (entrada.tipo === 'suceso' && entrada.suceso !== 'practica') || pideMoverse(entrada.texto);
-    const acciones = puedeMoverse ? accionesPosibles(ficha.cuerpo) : ['ninguna'];
+    const pedido = entrada.tipo === 'charla' && ficha.cuerpo.ruedas ? loQuePiden(entrada.texto) : null;
+    const acciones = pedido ? ['ninguna', pedido] : puedeMoverse ? accionesPosibles(ficha.cuerpo) : ['ninguna'];
 
     // Lo que puede consultar: sus documentos y, si tiene internet y se lo piden, Wikipedia.
-    const tema = entrada.tipo === 'charla' ? temaBuscado(entrada.texto) : null;
+    // «Busca la pelota» es una orden, no una consulta.
+    const tema = entrada.tipo === 'charla' && !pedido ? temaBuscado(entrada.texto) : null;
     let hallazgo;
     let nota;
     let sinRed;
@@ -112,6 +114,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     const frases = vivo && porFrases((frase) => vivo.frase(frase, hablante));
     const r = await cerebro.responder({ ficha, entrada, acciones, consulta, nota, alTexto: frases?.avanzar });
     frases?.terminar(r.texto);
+    if (pedido) r.accion = pedido;
     const fuentes = [...new Set(consulta.map((x) => x.titulo))];
     c.anotar(ficha, { quien: entrada.tipo === 'suceso' ? 'mundo' : 'persona', texto: entrada.texto, origen });
     c.anotar(ficha, {

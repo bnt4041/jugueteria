@@ -48,7 +48,8 @@ rampa y sorpresa. Todo se calcula en el navegador, sin instalar nada.
 
 - **Conducir:** botones, o flechas y W A S D con el foco en el dibujo. Pulsar en el suelo lo manda allí.
   «Empujón» comprueba que aguanta: uno lo tambalea, dos seguidos lo pueden tumbar.
-- **Hablar:** «ve a la ventana» lo mueve de verdad por el cuarto.
+- **Hablar:** «ve a la ventana» o «ve a la pelota» lo mueven de verdad por el cuarto, y con «juega con
+  la pelota» va a darle tres toques (en cuartos revueltos a veces se queda en uno o dos).
 - **Entrenar:** de serie solo sabe ir derecho. Al entrenar, una red pequeña aprende a corregir ese
   instinto probando miles de intentos en mundos que cambian. Al acabar se examina en 100 mundos que no
   ha visto y decides si se queda con lo aprendido. Se guarda por escenario, en su ficha.

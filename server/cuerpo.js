@@ -37,10 +37,28 @@ export function accionesPosibles(cuerpo) {
   return cuerpo.ruedas ? ['ninguna', 'ir_puerta', 'ir_ventana', 'ir_base', 'pasear'] : ['ninguna'];
 }
 
+const plano = (texto) => texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+const ORDEN = /\b(ve|vete|ven|anda|muevete|pasea|vuelve|acercate|sal)\b/;
+
 /** Charlando solo se mueve si se lo piden: los modelos pequeños eligen acciones al azar. */
 export function pideMoverse(texto) {
-  const plano = texto.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
-  return /\b(ve|vete|ven|anda|muevete|pasea|vuelve|acercate|sal)\b/.test(plano);
+  return ORDEN.test(plano(texto));
+}
+
+/**
+ * La acción que se le pide, cuando las palabras lo dejan claro. Así no depende de que el
+ * modelo acierte a elegirla. `null` si no nombra ningún sitio ni la pelota.
+ */
+export function loQuePiden(texto) {
+  const t = plano(texto);
+  if (/\b(pelota|balon)\b/.test(t)) {
+    if (/\b(juega|jugamos|a jugar|quieres jugar|empuja|chuta|golpea|dale)\b/.test(t)) return 'jugar_pelota';
+    if (ORDEN.test(t) || /\b(busca|coge)\b/.test(t)) return 'ir_pelota';
+  }
+  if (!ORDEN.test(t)) return null;
+  const sitio = t.match(/\b(puerta|ventana|base)\b/)?.[1];
+  if (sitio) return `ir_${sitio}`;
+  return /\bpasea\b/.test(t) ? 'pasear' : null;
 }
 
 /** Qué llega al cerebro cuando pasa algo. `percibe: false` = no se entera. */

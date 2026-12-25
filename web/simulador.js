@@ -411,7 +411,47 @@ export function decidir(sim, pesos, { camara = true, prisa = 1 } = {}, previa = 
   return { avance: limitar(avance, -0.6, 1) * prisa, giro: limitar(giro, -1, 1) };
 }
 
-export const enMeta = (sim) => Math.hypot(sim.mundo.meta.x - sim.x, sim.mundo.meta.y - sim.y) < sim.mundo.meta.radio;
+/**
+ * Va a por la pelota, esté donde esté. Con `quiere` a 0 se para delante; si no, la empuja
+ * hasta darle esos toques. Devuelve la orden y marca `juego.fin` al terminar.
+ */
+export function aPorLaPelota(sim, juego, pesos, opciones, previa) {
+  const p = sim.mundo.pelotas[0];
+  sim.mundo.meta = { ...sim.mundo.meta, x: p.x, y: p.y };
+  const lejos = Math.hypot(p.x - sim.x, p.y - sim.y);
+  // De cerca va derecho: lo entrenado le enseñó a esquivar, y la pelota es justo lo que busca.
+  const orden = decidir(sim, lejos > 0.5 ? pesos : null, opciones, previa);
+  // Lo que ve sin contar la pelota: eso sí hay que esquivarlo, y más el lado que esté más cerca.
+  const cosas = mirar({ ...sim, mundo: { ...sim.mundo, pelotas: [] } }, opciones.camara);
+  const der = Math.min(...cosas.slice(0, 3)), izq = Math.min(...cosas.slice(4));
+  const margen = Math.min(0.2, lejos);
+  orden.giro = limitar(orden.giro + 2 * (Math.max(0, margen - der) - Math.max(0, margen - izq)), -1, 1);
+  const rapidez = Math.hypot(p.vx, p.vy);
+  if (!juego.quiere) {
+    orden.avance = Math.min(orden.avance, Math.max(0.2, (lejos - 0.2) * 2.5)); // llega despacio para no golpearla
+    juego.fin = lejos < p.r + 0.14;
+  } else {
+    // Un toque es un empujón nuevo: la pelota coge velocidad y él no se ha separado aún del anterior.
+    if (rapidez > (juego.rapidez ?? 0) + 0.1 && lejos < 0.3 && !juego.pegado) { juego.toques++; juego.pegado = true; }
+    if (lejos > 0.3) juego.pegado = false;
+    juego.fin = juego.toques >= juego.quiere;
+  }
+  juego.rapidez = rapidez;
+  // Si empuja sin avanzar, recula girando hacia donde haya más sitio y lo intenta por ahí.
+  juego.atasco = orden.avance > 0.15 && Math.abs(sim.v) < 0.05 ? (juego.atasco ?? 0) + 1 : 0;
+  if (juego.atasco > 10) {
+    juego.recula = 16;
+    juego.lado = izq > der ? -0.3 : 0.3; // marcha atrás, el morro va hacia el lado contrario del giro
+    juego.atasco = 0;
+  }
+  if (juego.recula > 0 && !juego.fin) {
+    juego.recula--;
+    return { avance: -0.5, giro: juego.lado };
+  }
+  return orden;
+}
+
+export const enMeta = (sim) =>Math.hypot(sim.mundo.meta.x - sim.x, sim.mundo.meta.y - sim.y) < sim.mundo.meta.radio;
 
 /** Un intento completo, tan rápido como se pueda. Devuelve cómo ha ido y su nota. */
 export function intentar(mundo, pesos, { hueco: espacio = 0.1, prisa = 1, camara = true } = {}) {

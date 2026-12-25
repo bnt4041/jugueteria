@@ -34,6 +34,8 @@ function charla(ficha, dicho, consulta = [], nota, acciones = []) {
     const frase = `Tengo ${tengo.join(', ') || 'solo mis ojos'}.` + (faltan.length ? ` No tengo ${faltan.join(', ')}.` : '');
     return salida(frase, 'curioso', 'curiosidad');
   }
+  if (acciones.includes('jugar_pelota')) return salida('¡A jugar!', 'alegre', 'curiosidad', { accion: 'jugar_pelota' });
+  if (acciones.includes('ir_pelota')) return salida('¡A por la pelota!', 'alegre', 'curiosidad', { accion: 'ir_pelota' });
   const lugar = Object.keys(LUGARES).find((l) => t.includes(l));
   if (lugar && acciones.includes(LUGARES[lugar])) return salida('¡Voy!', 'alegre', 'curiosidad', { accion: LUGARES[lugar] });
   if (/pasea/.test(t) && acciones.includes('pasear')) return salida('¡Un paseo! Vamos.', 'alegre', 'curiosidad', { accion: 'pasear' });
