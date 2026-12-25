@@ -36,6 +36,7 @@ Las medidas del controlador, el regulador y el portafusible son aproximadas.
 | 2 | Servo SG90 con sus brazos y tornillos | Girar y cabecear |
 | 2 | Pantalla redonda GC9A01 de 1,28" **sin táctil** (Waveshare o igual) | Ojos, con la pestaña hacia abajo |
 | 1 | XIAO ESP32S3 Sense | Cabeza: ojos, cámara y micrófono |
+| 1 | Sensor de distancia VL53L7CX en placa Pololu 3418 (unos 25 US$) | Medir a qué distancia está cada cosa |
 | 1 | Waveshare ESP32-S3-Zero | Cuerpo: motores, servo de giro y altavoz |
 | 1 | MAX98357A y altavoz de 40 × 20 mm | Voz |
 | 1 | Portapilas para dos 18650 en serie (hasta 80 × 41 × 22 mm) | Batería |
@@ -47,7 +48,7 @@ cosas sabiendo sus medidas. La XIAO se desliza en la cuna de la cara, justo detr
 demás placas van en la bandeja, entre sus topes y con cinta de doble cara.
 La bandeja lleva una rejilla de agujeros cada 10 mm, así que admite otras placas.
 
-Tornillos: 17 M3×12, 7 M3×8, 6 M3×10 avellanados, 2 M2×10 con tuerca y 8 M1,6×5.
+Tornillos: 17 M3×12, 7 M3×8, 6 M3×10 avellanados, 2 M2×10 con tuerca, 2 M2×4 y 8 M1,6×5.
 Los M3 muerden directamente el plástico. Además: una cincha de velcro, espuma fina y pegamento.
 
 ## Cableado
@@ -60,6 +61,8 @@ resistencias, de 100 kΩ y 33 kΩ.
   alimente los servos.
 - GND común para todo. Motores al 70 % de potencia como mucho: son de 6 V.
 - Sin tarjeta SD en la XIAO.
+- El sensor de distancia se alimenta del pin 3V3 de la XIAO y gasta unos 100 mA (150 de pico), además
+  de la cámara y las pantallas. No está probado: si la XIAO se reinicia, dale 3,3 V aparte.
 
 <!-- pines -->
 | Placa | Pin | Va a |
@@ -84,6 +87,8 @@ resistencias, de 100 kΩ y 33 kΩ.
 | XIAO ESP32S3 Sense | D10 | Las 2 pantallas: DIN (ambas) |
 | XIAO ESP32S3 Sense | D6 (TX) | ESP32-S3-Zero: GP12 (RX) |
 | XIAO ESP32S3 Sense | D7 (RX) | ESP32-S3-Zero: GP11 (TX) |
+| XIAO ESP32S3 Sense | D2 (SDA) | VL53L7CX: SDA |
+| XIAO ESP32S3 Sense | D9 (SCL) | VL53L7CX: SCL |
 | XIAO ESP32S3 Sense | D5 | Servo de cabeceo: señal |
 <!-- /pines -->
 
@@ -104,7 +109,8 @@ Cada pieza es de un solo color.
 El TPU, desde la bobina externa y despacio: el AMS lite no lo admite. Las ranuras de la cara y de
 la tapa quedan algo rugosas por dentro, pero se tapan.
 
-`prueba_encajes.stl` son recortes de las piezas de verdad: motor, ojo, servo, eje de la rueda y la cuna de la XIAO.
+`prueba_encajes.stl` son recortes de las piezas de verdad: motor, ojo, servo, eje de la rueda, la cuna de la XIAO
+y la frente con el sensor de distancia.
 
 ## Montaje
 
@@ -118,7 +124,9 @@ Suelda y prueba todo fuera del cuerpo antes de cerrarlo.
 6. **Tapa.** El servo de giro y el altavoz, por dentro. Centra el servo a 90° antes de seguir.
 7. **Horquilla.** Pon el anillo en su ranura, el brazo doble del servo en la horquilla y atornilla.
 8. **Cabeza.** El otro servo, con los M2 desde fuera. La XIAO en su cuna, con la cámara asomando por
-   la nariz. Pantallas contra la cara con la pestaña abajo, espuma y el puente (M3×8).
+   la nariz. Pantallas contra la cara con la pestaña abajo, espuma y el puente (M3×8). El sensor de
+   distancia va en los dos tetones de la frente (M2×4), con los agujeros arriba, mirando por la ventana
+   y sin el plástico protector del chip.
 9. **Unir la cabeza.** Pasa los cables, mete primero el lado del servo, y en el otro pon el casquillo y un M3×12.
    Con el servo a 90° y la cabeza recta, encaja el brazo sencillo por fuera.
 10. **Cerrar.** Cara (M3×10), orejas (M3×10), tapa (M3×12), y gafas y antena pegadas.

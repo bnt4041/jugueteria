@@ -35,6 +35,12 @@ PLACAS = {
     'fusible': (-42, 0, 10, 38),
 }
 XIAO_Z = 91  # borde de abajo de la placa de la cabeza
+# Sensor de distancia VL53L7CX (placa Pololu 3418, medidas de su plano), tumbada en la frente:
+# 17,8 de ancho por 12,7 de alto, con los agujeros arriba y los pines abajo.
+TOF_Z = 131.75  # borde de abajo de la placa
+TOF_OJO = TOF_Z + 7.6  # centro del sensor
+TOF_AGUJEROS = (6.4, TOF_Z + 10.2)  # (y, z)
+TOF_FRENTE = 30.1  # x de la cara del sensor; la placa queda 1,6 por detrás
 
 # Lo que se compra, para la lista del visor: nombre, para qué, medidas en mm y dónde va.
 CATALOGO = {
@@ -44,6 +50,7 @@ CATALOGO = {
     'brazo': ('Brazo de servo', 'Vienen con los servos', 'doble y sencillo', 'Encajados en la horquilla'),
     'pantalla': ('Pantalla redonda GC9A01 1,28"', 'Los ojos', 'placa de 37,5 (40,4 con pestaña)', 'Contra la cara, con el puente'),
     'xiao': ('XIAO ESP32S3 Sense', 'Cabeza: ojos, cámara y micrófono', '21 × 17,8 × 15', 'En la cuna de la cara'),
+    'tof': ('Sensor de distancia VL53L7CX', 'Mide a qué distancia está cada cosa', '17,8 × 12,7 (Pololu 3418)', 'En la frente, por dentro'),
     'esp32': ('Waveshare ESP32-S3-Zero', 'Cuerpo: motores, servo de giro y voz', '23,5 × 18', 'Bandeja, detrás a la derecha'),
     'amplificador': ('Amplificador MAX98357A', 'Audio para el altavoz', '19,4 × 17,8', 'Bandeja, detrás a la izquierda'),
     'altavoz': ('Altavoz 40 × 20', 'La voz', '40 × 20', 'Bajo la rejilla de la tapa'),
@@ -394,6 +401,11 @@ def cara():
             c = c.cut(cil(PASO, 0, 50, 'x', p)).cut(cono(PASO, 3.4, CAB_FRENTE - 1.7, CAB_FRENTE + 0.01, 'x', p))
     c = c.cut(cil(4.2, 0, 50, 'x', (0, EJE_CABEZA - 18)))  # nariz: la cámara
     c = c.cut(cil(0.9, 0, 50, 'x', (5.5, EJE_CABEZA - 23)))  # micrófono
+    # Sensor de distancia: ventana abierta hacia fuera y dos tetones donde atornillarlo.
+    c = c.cut(piramide(TOF_FRENTE, CAB_FRENTE + 0.05, (1.8, 3.0), 35, TOF_OJO))
+    for sy in LADOS:
+        p = (sy * TOF_AGUJEROS[0], TOF_AGUJEROS[1])
+        c = c.union(cil(1.9, TOF_FRENTE - 1.6, CAB_UNION + 0.1, 'x', p)).cut(cil(0.85, TOF_FRENTE - 1.7, 32.6, 'x', p))
     for p, r in (((45.4, OJO_Z), 3.2), ((-45.4, OJO_Z), 3.2), ((0, OJO_Z + 6), 3.4)):
         c = c.union(cil(r, CAB_UNION - 9, CAB_UNION + 0.1, 'x', p)).cut(cil(ROSCA, CAB_UNION - 10, CAB_UNION - 0.5, 'x', p))
     # Cuna de la XIAO: se desliza desde arriba por dos ranuras.
@@ -417,6 +429,17 @@ def puente():
     return p
 
 
+def piramide(desde, hasta, medio, angulo, z):
+    """Se abre hacia delante desde un rectángulo de medio ancho y medio alto `medio`."""
+    crece = (hasta - desde) * math.tan(math.radians(angulo))
+    caras = []
+    for x, extra in ((desde, 0), (hasta, crece)):
+        y, h = medio[0] + extra, medio[1] + extra
+        puntos = [cq.Vector(x, a * y, z + b * h) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        caras.append(cq.Wire.makePolygon(puntos, close=True))
+    return cq.Workplane(obj=cq.Solid.makeLoft(caras, True))
+
+
 def silueta_gafas(holgura=0.0, alto=2.8):
     h = holgura
     g = cq.Workplane()
@@ -431,8 +454,9 @@ def silueta_gafas(holgura=0.0, alto=2.8):
 
 def gafas():
     # Una ceja tranquila y la otra levantada: es un bot curioso.
-    cejas = (sector(17, 20.3, 35, 140, 9).translate((-OJO_Y, 0, 0))
-             .union(sector(21.8, 25, 48, 128, 9).translate((OJO_Y, 0, 0))))
+    # Acaban antes del centro para no tapar al sensor de distancia.
+    cejas = (sector(17, 20.3, 45, 140, 9).translate((-OJO_Y, 0, 0))
+             .union(sector(21.8, 25, 48, 124, 9).translate((OJO_Y, 0, 0))))
     return silueta_gafas().union(a_la_cara(cejas)).translate((CAB_FRENTE - 0.8, 0, OJO_Z))
 
 
@@ -562,6 +586,15 @@ def componentes():
     lente = cil(3.8, CAB_UNION - 0.2, CAB_UNION + 3.8, 'x', (0, EJE_CABEZA - 18))
     poner('xiao', [(base, '#1d5c43'), (chapa, '#b9bec6'), (usb, '#9aa1ab'), (union, '#24272d'), (ampliacion, '#1d5c43'),
                    (camara, '#24272d'), (lente, '#3d4654')], 7, (20, 0, 150), 'cabeza')
+
+    # Sensor de distancia: placa, chip y la fila de pines.
+    atras = TOF_FRENTE - 1.6 - 1.02
+    pcb = caja(atras, TOF_FRENTE - 1.6, -8.9, 8.9, TOF_Z, TOF_Z + 12.7)
+    for sy in LADOS:
+        pcb = pcb.cut(cil(1.09, atras - 1, TOF_FRENTE, 'x', (sy * TOF_AGUJEROS[0], TOF_AGUJEROS[1])))
+    chip = caja(TOF_FRENTE - 1.6, TOF_FRENTE, -1.5, 1.5, TOF_OJO - 3.2, TOF_OJO + 3.2)
+    pines = caja(atras - 0.4, atras, -8.3, 7, TOF_Z + 0.6, TOF_Z + 2)
+    poner('tof', [(pcb, '#1f6b3f'), (chip, '#14171c'), (pines, '#d9b23c')], 1, (30, 0, 172), 'cabeza')
 
     # Placas del cuerpo, sobre la bandeja.
     z = 50.4
@@ -713,8 +746,9 @@ def pieza_de_prueba(p):
     servo = para_imprimir('tapa', p['tapa'].intersect(caja(-9, 32, -13, 13, 64, 80)))
     buje = para_imprimir('llanta', p['llanta'].intersect(cil(10, 40, 62, 'y', (X_EJE, R_RUEDA))))
     cuna = para_imprimir('cara', p['cara'].intersect(caja(19, 40, -12, 12, XIAO_Z - 2, XIAO_Z + 14)))
+    frente = para_imprimir('cara', p['cara'].intersect(caja(CAB_UNION - 3, 40, -11, 11, 130, 148)))
     juntas = []
-    for pieza, (x, y) in ((motor, (0, 0)), (ojo, (45, 0)), (servo, (0, 38)), (buje, (40, 42)), (cuna, (76, 38))):
+    for pieza, (x, y) in ((motor, (0, 0)), (ojo, (45, 0)), (servo, (0, 38)), (buje, (40, 42)), (cuna, (76, 38)), (frente, (82, 0))):
         b = pieza.val().BoundingBox()
         juntas.append(pieza.translate((x - (b.xmin + b.xmax) / 2, y - (b.ymin + b.ymax) / 2, -b.zmin)).val())
     return cq.Workplane(obj=cq.Compound.makeCompound(juntas))
@@ -771,6 +805,9 @@ def main():
         for g in (GIRO / 2, GIRO):
             movidas = [(f'{n} girada {g}', s.rotate(cq.Vector(CUELLO, 0, 0), cq.Vector(CUELLO, 0, 1), g)) for n, s in gira]
             revisar += pares(movidas, quieto)
+        # El sensor mira 60 × 60 grados: nada de la cabeza puede meterse en medio.
+        vista = piramide(TOF_FRENTE, 80, (1.0, 2.5), 30, TOF_OJO).val()
+        revisar += pares([('vista del sensor', vista)], [(n, s) for n, s in montado if n in BASCULA])
         choques = [c for c in proc.map(choque, revisar, chunksize=4) if c]
     firme = estabilidad(montado, compras)
 

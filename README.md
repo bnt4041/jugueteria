@@ -57,8 +57,9 @@ rampa y sorpresa. Todo se calcula en el navegador, sin instalar nada.
 - **Cuerpo:** sin ruedas no se mueve y sin cámara va a ciegas.
 
 Es una simulación sencilla (`web/simulador.js`). Supone que la cámara mide distancias y que el robot
-sabe dónde está y dónde queda la meta. El cuerpo real aún no puede hacer eso: necesitaría, al menos,
-sensores de distancia y una forma de situarse. El rozamiento y la fuerza de los motores son estimados.
+sabe dónde está y dónde queda la meta. El cuerpo diseñado ya lleva un sensor de distancia, pero aún no
+hay programa que lo lea, y sigue faltando una forma de situarse. El rozamiento y la fuerza de los motores
+son estimados.
 
 ## Cerebros
 

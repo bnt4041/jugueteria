@@ -5,7 +5,7 @@ const AQUI = new URL('.', import.meta.url);
 const TINTA = '#1f2a37';
 const COLORES = {
   BAT: '#dc2626', '5V': '#ea580c', '3V3': '#a16207', GND: '#111827',
-  motores: '#92400e', control: '#7c3aed', audio: '#047857', servo: '#c2410c', pantalla: '#1d4ed8', serie: '#be185d', medida: '#475569',
+  motores: '#92400e', control: '#7c3aed', audio: '#047857', servo: '#c2410c', pantalla: '#1d4ed8', serie: '#be185d', medida: '#475569', distancia: '#0e7490',
 };
 
 // Cada caja: posición, ancho, alto y sus pines a izquierda (i) y derecha (d): [nombre, y].
@@ -41,9 +41,10 @@ const CAJAS = {
   xiao: {
     x: 580, y: 640, w: 200, h: 208, titulo: 'XIAO ESP32S3 Sense', sub: 'cabeza: cámara y micro',
     i: [['D0', 690], ['D1', 714], ['D3', 738], ['D4', 762], ['D8', 786], ['D10', 810]],
-    d: [['D6 (TX)', 690], ['D7 (RX)', 714], ['D5', 786]], alim: ['5V desde D2', 'GND'],
+    d: [['D6 (TX)', 690], ['D7 (RX)', 714], ['D2 (SDA)', 738], ['D9 (SCL)', 762], ['D5', 826]], alim: ['5V desde D2', 'GND'],
   },
-  servoC: { x: 920, y: 760, w: 230, h: 66, titulo: 'Servo de cabeceo', i: [['señal', 786]], alim: ['5V', 'GND'] },
+  tof: { x: 920, y: 680, w: 230, h: 116, titulo: 'VL53L7CX', sub: 'sensor de distancia', i: [['SDA', 738], ['SCL', 762]], alim: ['3V3 en VIN', 'GND'] },
+  servoC: { x: 920, y: 806, w: 230, h: 66, titulo: 'Servo de cabeceo', i: [['señal', 826]], alim: ['5V', 'GND'] },
 };
 
 // Cables: [caja, pin, caja, pin, tipo, x del tramo vertical si hace falta].
@@ -61,16 +62,18 @@ const CABLES = [
   ['pantallas', 'DC (ambas)', 'xiao', 'D3', 'pantalla'], ['pantallas', 'RST (ambas)', 'xiao', 'D4', 'pantalla'],
   ['pantallas', 'CLK (ambas)', 'xiao', 'D8', 'pantalla'], ['pantallas', 'DIN (ambas)', 'xiao', 'D10', 'pantalla'],
   ['xiao', 'D5', 'servoC', 'señal', 'servo'],
+  ['xiao', 'D2 (SDA)', 'tof', 'SDA', 'distancia'], ['xiao', 'D9 (SCL)', 'tof', 'SCL', 'distancia'],
 ];
 
 const NOTAS = [
   'Todos los GND van unidos entre sí.',
-  'Por el cuello solo pasan cuatro cables: 5V, GND y los dos de datos (rosa). D2 va en la cabeza.',
+  'Por el cuello solo pasan cuatro cables: 5V, GND y los dos de datos (rosa). El diodo D2 va en la cabeza.',
   'Los servos y el amplificador toman 5V directo del regulador, sin diodo.',
   'Los motores son de 6 V y la batería da hasta 8,4 V: el programa no debe pasar del 70 % de potencia.',
   'Si una rueda gira al revés, cruza sus dos cables.',
   'No pongas tarjeta SD en la XIAO: usa los mismos pines que las pantallas (D8 y D10).',
   'Pon un condensador de 1000 µF (10 V) entre 5V y GND junto a los servos, y uno de 100 nF en cada motor.',
+  'El sensor de distancia va a 3V3, no a 5 V: sus datos subirían a 5 V y la XIAO no lo aguanta.',
   'No cargues las celdas dentro del robot.',
 ];
 
@@ -125,10 +128,10 @@ const cajas = Object.values(CAJAS).map((c) => {
 });
 
 const leyenda = [['BAT', 'batería'], ['5V', '5 V'], ['3V3', '3,3 V'], ['GND', 'masa'], ['motores', 'motores'], ['control', 'órdenes a motores'],
-  ['audio', 'sonido'], ['servo', 'servos'], ['pantalla', 'pantallas'], ['serie', 'datos cuerpo–cabeza'], ['medida', 'medir batería']];
+  ['audio', 'sonido'], ['servo', 'servos'], ['pantalla', 'pantallas'], ['serie', 'datos cuerpo–cabeza'], ['medida', 'medir batería'], ['distancia', 'sensor de distancia']];
 
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1100" width="1200" height="1100" font-family="system-ui, Segoe UI, sans-serif">
-<rect width="1200" height="1100" fill="#f4efe6"/>
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1122" width="1200" height="1122" font-family="system-ui, Segoe UI, sans-serif">
+<rect width="1200" height="1122" fill="#f4efe6"/>
 ${texto(40, 40, 'Cableado de Tester', { tam: 24, peso: 700 })}
 ${texto(600, 228, 'CUERPO', { tam: 12, color: '#5f6874', peso: 700, ancla: 'middle' })}
 <path d="M30 590H1170" stroke="#8a7f6d" stroke-width="1.5" stroke-dasharray="8 6" fill="none"/>
@@ -136,7 +139,7 @@ ${texto(40, 614, 'CABEZA (por encima del cuello)', { tam: 12, color: '#5f6874', 
 ${cables.join('\n')}
 ${cajas.join('\n')}
 ${NOTAS.map((n, i) => texto(40, 892 + i * 22, `• ${n}`)).join('\n')}
-${leyenda.map(([k, n], i) => `<rect x="${40 + (i % 6) * 190}" y="${1066 + Math.floor(i / 6) * 20}" width="18" height="6" fill="${COLORES[k]}"/>${texto(64 + (i % 6) * 190, 1073 + Math.floor(i / 6) * 20, n, { tam: 11 })}`).join('')}
+${leyenda.map(([k, n], i) => `<rect x="${40 + (i % 6) * 190}" y="${1088 + Math.floor(i / 6) * 20}" width="18" height="6" fill="${COLORES[k]}"/>${texto(64 + (i % 6) * 190, 1095 + Math.floor(i / 6) * 20, n, { tam: 11 })}`).join('')}
 </svg>
 `;
 writeFileSync(new URL('cableado.svg', AQUI), svg);
