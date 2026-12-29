@@ -56,13 +56,21 @@ rampa y sorpresa. Todo se calcula en el navegador, sin instalar nada.
   la pelota» va a darle tres toques (en cuartos revueltos a veces se queda en uno o dos).
 - **Enseñarle órdenes:** «Enseñar movimiento», bajo cualquier respuesta. Lo llevas al sitio o eliges una
   acción y lo recuerda para esa frase y otras que digan lo mismo. Si le piden ir a un sitio que no
-  conoce, lo dice. Solo en el cuarto, y por palabras: «al lado de la tele» no sirve para «junto a la tele».
+  conoce, lo dice. Se enseña en el escenario en el que estés y cada sitio es de ese escenario; la puerta,
+  la ventana, la base y la pelota solo están en el cuarto. Va por palabras: «al lado de la tele» no sirve
+  para «junto a la tele».
 - **Entrenar:** de serie solo sabe ir derecho. Al entrenar, una red pequeña aprende a corregir ese
   instinto probando miles de intentos en mundos que cambian. Al acabar se examina en 100 mundos que no
   ha visto y decides si se queda con lo aprendido. Se guarda por escenario, en su ficha.
 - **Carácter:** la timidez le hace dejar más espacio y la curiosidad, ir más deprisa. Al hablar de cómo
   le ha ido, propone un recuerdo y un cambio de carácter, que esperan tu aprobación.
 - **Cuerpo:** sin ruedas no se mueve y sin cámara va a ciegas.
+- **Tu habitación:** el cuaderno `kaggle/video-a-escenario.ipynb` saca de un vídeo un `escenario.json`
+  aproximado, que se trae con «Importar». Usa la gráfica gratuita de Kaggle, así que el vídeo sale de tu PC:
+  grábalo sin personas ni fotos, y déjalo en privado. El código está en `kaggle/escenario.py`; tras
+  cambiarlo, `node kaggle/montar.mjs`.
+- **Pantalla completa:** el escenario solo, con sus mandos. La videollamada sigue flotando encima y se
+  sale con Esc.
 
 Es una simulación sencilla (`web/simulador.js`). Supone que la cámara mide distancias y que el robot
 sabe dónde está y dónde queda la meta. El cuerpo diseñado ya lleva un sensor de distancia, pero aún no
@@ -72,6 +80,10 @@ son estimados.
 ## Ver y reconocer
 
 En el chat del Aula, **Cámara** enciende la del PC y **Adjuntar** manda una foto o un documento de texto.
+**Videollamada** enciende las dos cosas a la vez, en una ventana flotante que se arrastra: arriba su
+cara, debajo lo que ve, con el nombre sobre quien reconoce, y se habla por voz, con lo que dice en
+subtítulos. Sigue abierta hasta que pulses «Colgar». Mientras habláis él te ve, así que «¿quién
+soy?» o «esto es mi taza» funcionan sin tocar nada.
 
 - **Enseñarle:** escribe el nombre y pulsa «Es una persona» o «Es un objeto», o díselo: «esto es mi
   taza», «te presento a Carmen», «me llamo Ana». Con tres o cuatro fotos desde distintos lados acierta más.
@@ -109,6 +121,31 @@ piezas, lista de la compra, montaje y un visor 3D.
 - Lo que el bot cree haber aprendido no cuenta hasta que alguien lo aprueba.
 - El modelo no se reentrena: en cada conversación recibe la ficha.
 
+### Ajustarlo hablando
+
+Se aplica al momento, sale en la lista de cambios y se quita diciendo «deshaz eso».
+
+| Si le dices | Cambia |
+| --- | --- |
+| «habla más despacio» / «más agudo», «pon otra voz» | su voz (despacio y grave van juntos) |
+| «sé más breve», «explícate más» | una regla sobre lo largo que contesta |
+| «sé más gracioso», «sé menos tímido» | ese rasgo, y su punto de partida, 10 puntos |
+| «a partir de ahora…», «no vuelvas a…» | una regla nueva |
+| «llámame Ana» | cómo te llama |
+| «muy bien», «eso está mal», «mejor di…» | como Premiar y Corregir |
+| «¿qué has cambiado?» | te lo cuenta |
+
+Además, reírse con él le sube el humor y decirle cosas bonitas, el cariño (dentro del margen).
+Esas son frases reconocidas (`server/ajustes.js`), no decisiones del modelo.
+
+**Lo demás lo interpreta la IA** (`server/interpretar.js`): si le dices «corta un poco el rollo»,
+contesta y después pregunta «¿Quieres que conteste más corto?». Solo cambia si dices que sí, solo
+puede elegir de una lista cerrada de ajustes, y cada sí o no queda apuntado: en Carácter se ve
+cuántas veces ha acertado, y las últimas respuestas le sirven de ejemplo la siguiente vez.
+
+Usa un segundo Ollama (`interprete`, puerto 4604) con el mismo modelo, para que no se pise con la
+charla. Sin él solo funcionan las frases conocidas. En CPU tarda de 1 a 7 s después de contestar.
+
 ## Cuerpo
 
 El cerebro solo recibe lo que las piezas del bot pueden percibir, y solo puede elegir
@@ -116,8 +153,13 @@ acciones que ese cuerpo permite. Un cuerpo real usará la misma interfaz (`serve
 
 ## Voz
 
-«Conversar con voz» escucha, contesta en voz alta y vuelve a escuchar; se detiene tras 12 s de silencio.
+«Voz» escucha, contesta en voz alta y vuelve a escuchar; se detiene tras 12 s de silencio. Con
+«Videollamada» es lo mismo, pero con la cámara encendida.
 Cada bot tiene su timbre y su tono. El audio no sale del PC ni se guarda.
+
+Sigue escuchando mientras contesta: si le hablas encima, se calla, deja de generar y atiende a lo
+nuevo. Con altavoces puede oírse a sí mismo y cortarse solo; en ese caso usa auriculares o
+desmarca **Interrumpirle**.
 
 ## Internet
 

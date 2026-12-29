@@ -1,4 +1,5 @@
 import { crearAula } from './aula-virtual.js';
+import { detector, esEco, mandaCallar } from './oido.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -14,6 +15,8 @@ let audio = null; // lo que está sonando
 let parcial = ''; // lo que lleva dicho la respuesta que está llegando
 let camara = null; // el vídeo de la cámara, si está encendida
 let adjunta = null; // la foto elegida para enseñársela
+let llamada = false; // videollamada: cámara y voz a la vez
+let vistazos = 0; // qué ronda de vistazos es la buena
 // Las frases se dicen en orden según llegan. Cambiar de tanda descarta las que queden.
 const voz = { tanda: 0, pendientes: 0, cola: Promise.resolve() };
 
@@ -113,9 +116,11 @@ async function turno(nombre, datos, fase = 'está pensando') {
   const { tanda } = voz;
   enEspera = datos.texto ?? null;
   const conVoz = $('#altavoz-pc').checked && info.voz.hablar;
+  const ultimoCambio = bot.cambios.at(-1)?.id;
   const bien = await hacer(async () => {
     let ficha;
-    await aTrozos(`bots/${bot.id}/${nombre}`, { ...datos, voz: conVoz }, (llega) => {
+    const donde = nombre === 'hablar' ? { escenario: aula.escenario() } : {};
+    await aTrozos(`bots/${bot.id}/${nombre}`, { ...datos, ...donde, voz: conVoz }, (llega) => {
       if (llega.error) throw new Error(llega.error);
       if (llega.fin) {
         ficha = llega.fin;
@@ -128,6 +133,8 @@ async function turno(nombre, datos, fase = 'está pensando') {
     });
     if (!ficha) throw new Error('La respuesta se ha cortado.');
     bot = ficha;
+    // Si se ha ajustado hablando, el Taller no puede quedarse con lo de antes.
+    if (bot.cambios.at(-1)?.id !== ultimoCambio) rellenarTaller();
     // Lo que decide hacer al hablar, lo hace en el entorno virtual.
     if (nombre === 'hablar') aula.hacer(bot.charla.at(-1)?.accion ?? 'ninguna', bot.charla.at(-1)?.punto);
   }, `${bot.nombre} ${fase}…`);
@@ -157,10 +164,28 @@ function pintarOjo() {
   $('#ojo-video').hidden = Boolean(adjunta) || !camara;
   $('#ojo-foto').hidden = !adjunta;
   $('#camara').setAttribute('aria-pressed', String(Boolean(camara)));
-  $('#camara').textContent = camara ? 'Apagar cámara' : 'Cámara';
+  $('#videollamada').setAttribute('aria-pressed', String(llamada));
+  $('#hablando').toggleAttribute('data-llamada', llamada);
+  // En llamada no se enseña nada a mano: la pantalla es para verse y hablar.
+  for (const [sel, fuera] of [['#ojo-ensenar', llamada], ['#ojo-cerrar', llamada], ['#camara', llamada], ['#adjuntar', llamada], ['#conversar', llamada], ['#colgar', !llamada]]) {
+    $(sel).hidden = fuera;
+  }
+  const ultimo = bot?.charla.at(-1);
+  const dicho = parcial || (ultimo?.quien === 'bot' ? ultimo.texto : '');
+  $('#barra-llamada').hidden = $('#veo').hidden = $('#veo-cajas').hidden = !llamada;
+  $('#llamada-nombre').textContent = bot?.nombre ?? '';
+  $('#subtitulo').textContent = dicho;
+  $('#subtitulo').hidden = !llamada || !dicho;
 }
 
+/** Apaga la cámara y, si la había, cuelga la videollamada. */
 function cerrarOjo() {
+  if (llamada) {
+    llamada = false;
+    dejarDeConversar();
+    $('#pantalla').removeAttribute('style'); // vuelve a su sitio
+    pintarVisto(null);
+  }
   camara?.getTracks().forEach((t) => t.stop());
   camara = null;
   $('#ojo-video').srcObject = null;
@@ -183,6 +208,73 @@ async function encenderCamara() {
   video.srcObject = entrada;
   pintarOjo();
   await video.play().catch(() => {});
+}
+
+/** Lo que ve durante la videollamada: el nombre sobre cada cara y un resumen. */
+function pintarVisto(visto, fallo) {
+  const caras = visto?.caras ?? [];
+  $('#veo-cajas').replaceChildren(...caras.map(({ caja: [x, y, ancho, alto], nombre }) => {
+    const marco = el('span', { className: nombre ? 'conocida' : '' }, el('b', { textContent: nombre ?? '¿Quién es?' }));
+    // El vídeo va en espejo: las cajas, también.
+    Object.assign(marco.style, { left: `${(1 - x - ancho) * 100}%`, top: `${y * 100}%`, width: `${ancho * 100}%`, height: `${alto * 100}%` });
+    return marco;
+  }));
+  const veo = caras.filter((c) => c.nombre).map((c) => c.nombre);
+  if (visto?.cosa) veo.push(`«${visto.cosa}»`);
+  const extranos = caras.filter((c) => !c.nombre).length;
+  if (extranos) veo.push(extranos === 1 ? 'alguien que no conozco' : `${extranos} personas que no conozco`);
+  $('#veo').textContent = fallo ?? (!visto ? 'Mirando…' : visto.ciego ? 'No tengo cámara para verlo.' : veo.length ? `Veo: ${veo.join(', ')}.` : 'No reconozco nada todavía.');
+}
+
+/** Un vistazo tras otro mientras dura la llamada. No deja nada en la charla. */
+async function vigilar() {
+  const mia = ++vistazos, id = bot.id;
+  const sigue = () => llamada && mia === vistazos && bot?.id === id;
+  pintarVisto(null);
+  while (sigue()) {
+    const imagen = foto();
+    if (imagen) {
+      try {
+        const visto = await api(`bots/${id}/vistazo`, { foto: imagen.foto });
+        if (sigue()) pintarVisto(visto);
+      } catch (error) {
+        if (sigue()) pintarVisto(null, error.message);
+      }
+    }
+    await new Promise((ok) => setTimeout(ok, 1200));
+  }
+}
+
+/** La ventana de la llamada se mueve arrastrando su barra. */
+function arrastrar(asa, caja) {
+  asa.onpointerdown = (e) => {
+    const r = caja.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    asa.setPointerCapture(e.pointerId);
+    asa.onpointermove = (m) => Object.assign(caja.style, {
+      left: `${Math.max(0, Math.min(innerWidth - r.width, m.clientX - dx))}px`,
+      top: `${Math.max(0, Math.min(innerHeight - r.height, m.clientY - dy))}px`,
+      right: 'auto',
+    });
+    asa.onpointerup = asa.onpointercancel = () => { asa.onpointermove = null; };
+  };
+}
+
+/** Como una videollamada: en una ventana flotante, su cara y lo que ve, y se habla por voz. */
+async function videollamada() {
+  if (llamada) return cerrarOjo();
+  if (!info.voz.escuchar) info.voz = (await api('estado')).voz;
+  if (!info.voz.escuchar) return mostrarError('El oído no está en marcha. Arráncalo con «docker compose up -d».');
+  if (!camara) await encenderCamara();
+  if (!camara) return;
+  llamada = true;
+  pintarOjo();
+  $('#ojo-video').onresize({ target: $('#ojo-video') });
+  vigilar();
+  try {
+    await conversar();
+  } finally {
+    cerrarOjo();
+  }
 }
 
 async function adjuntar(archivo) {
@@ -266,30 +358,49 @@ async function sonar({ frase, audio: datos }) {
   }
 }
 
-/** Graba una frase: empieza al oír voz y corta tras un silencio. Null si nadie habla. */
+/**
+ * Graba lo que le digan, también mientras contesta: si le hablan encima, se calla.
+ * Null si nadie dice nada. `encima` es lo que él estaba diciendo cuando le cortaron.
+ */
 function escucharFrase(entrada, analizador) {
   return new Promise((ok) => {
-    const grabadora = new MediaRecorder(entrada);
-    const trozos = [];
     const muestras = new Float32Array(analizador.fftSize);
-    const inicio = Date.now();
-    let ultimaVoz = 0;
-    let ruido = 0.01;
-    grabadora.ondataavailable = (e) => trozos.push(e.data);
+    const oreja = detector(Date.now());
+    let grabadora;
+    let trozos;
+    let encima = null;
+    const grabar = () => {
+      const suyos = (trozos = []);
+      grabadora = new MediaRecorder(entrada);
+      grabadora.ondataavailable = (e) => suyos.push(e.data);
+      grabadora.start();
+    };
+    grabar();
     const reloj = setInterval(() => {
       analizador.getFloatTimeDomainData(muestras);
       const nivel = Math.sqrt(muestras.reduce((s, x) => s + x * x, 0) / muestras.length);
-      const ahora = Date.now();
-      if (ahora - inicio < 300) ruido = Math.max(0.005, Math.min(ruido, nivel));
-      else if (nivel > Math.max(0.02, ruido * 3)) ultimaVoz = ahora;
-      const fin = !micro || (ultimaVoz && ahora - ultimaVoz > 1200) || (!ultimaVoz && ahora - inicio > 12_000) || ahora - inicio > 30_000;
-      if (fin) {
+      const suyo = voz.pendientes ? 'habla' : ocupado ? 'piensa' : null;
+      // Sin permiso para interrumpirle, mientras contesta hace como que no oye.
+      const sordo = suyo && !$('#interrumpir').checked;
+      const que = micro ? oreja.paso(sordo ? 0 : nivel, Date.now(), suyo) : 'nadie';
+      if (!suyo && !fase) ponerFase('Te escucho…');
+      if (que === 'interrumpe') {
+        encima = suyo === 'habla' ? parcial || bot.charla.at(-1)?.texto || '' : '';
+        callar();
+        // Que deje también de pensar lo que iba a decir: si no, lo nuevo espera a que acabe.
+        api(`bots/${bot.id}/callar`, {}).catch(() => {});
+        ponerFase('Te escucho…');
+      } else if (que === 'renueva') {
+        grabadora.stop();
+        grabar();
+      } else if (que === 'fin' || que === 'nadie') {
         clearInterval(reloj);
-        grabadora.onstop = () => ok(micro && ultimaVoz ? new Blob(trozos, { type: grabadora.mimeType }) : null);
+        const suyos = trozos;
+        const tipo = grabadora.mimeType;
+        grabadora.onstop = () => ok(micro && que === 'fin' ? { audio: new Blob(suyos, { type: tipo }), encima } : null);
         grabadora.stop();
       }
     }, 100);
-    grabadora.start();
   });
 }
 
@@ -299,7 +410,6 @@ function dejarDeConversar() {
   micro.contexto.close();
   micro = null;
   callar();
-  $('#conversar').textContent = 'Conversar con voz';
   $('#conversar').setAttribute('aria-pressed', 'false');
   if (fase?.texto === 'Te escucho…') ponerFase(null);
 }
@@ -319,20 +429,30 @@ async function conversar() {
   contexto.createMediaStreamSource(entrada).connect(analizador);
   const sesion = { entrada, contexto, bot: bot.id };
   micro = sesion;
-  $('#conversar').textContent = 'Dejar de conversar';
   $('#conversar').setAttribute('aria-pressed', 'true');
 
+  let respuesta = Promise.resolve();
   try {
-    // Escucha, entiende, contesta y vuelve a escuchar. Mientras habla no escucha.
+    // Escucha, entiende y contesta, sin dejar de escuchar mientras contesta.
     while (micro === sesion && bot?.id === sesion.bot && sala === 'aula') {
-      ponerFase('Te escucho…');
-      const grabado = await escucharFrase(entrada, analizador);
-      if (!grabado || micro !== sesion) break;
+      const oido = await escucharFrase(entrada, analizador);
+      if (micro !== sesion) break;
+      // En una videollamada el silencio no cuelga: solo se cuelga con «Colgar».
+      if (!oido) {
+        if (llamada) continue;
+        break;
+      }
       ponerFase('Entendiendo lo que has dicho…');
-      const r = await pedir('oir', { method: 'POST', headers: { 'content-type': grabado.type }, body: grabado });
+      const r = await pedir('oir', { method: 'POST', headers: { 'content-type': oido.audio.type }, body: oido.audio });
       const { texto } = await r.json();
       ponerFase(null);
-      if (texto && micro === sesion && !(await turno('hablar', { texto: texto.slice(0, 500), ...foto() }))) break;
+      const cortando = oido.encima !== null;
+      if (!texto || (cortando && (mandaCallar(texto) || esEco(texto, oido.encima)))) continue;
+      await respuesta; // si le han cortado, la contestación anterior puede estar aún llegando
+      if (micro !== sesion) break;
+      respuesta = turno('hablar', { texto: texto.slice(0, 500), ...foto() }).then((bien) => {
+        if (!bien && !llamada && micro === sesion) dejarDeConversar();
+      });
     }
   } catch (error) {
     mostrarError(error.message);
@@ -384,6 +504,15 @@ function ensenarMovimiento(m) {
   return boton('Enseñar movimiento', () => aula.ensenar(dicho.texto.slice(0, 120)), { className: m.porAprender ? 'principal' : 'suelto' });
 }
 
+/** Cuántas veces ha acertado la IA al entender qué cambiar: en total y últimamente. */
+function pintarAciertos() {
+  const todas = bot.interpretaciones ?? [];
+  const cuenta = (xs) => `${xs.filter((x) => x.ok).length} de ${xs.length}`;
+  $('#aciertos').textContent = todas.length
+    ? `La IA ha acertado ${cuenta(todas)} al interpretar qué cambiar${todas.length > 10 ? `; en las últimas 10, ${cuenta(todas.slice(-10))}` : ''}.`
+    : '';
+}
+
 function burbuja(m) {
   const li = el('li', { className: m.quien });
   if (m.foto) li.append(el('img', { src: m.foto, alt: 'Foto enseñada', className: 'mini' }));
@@ -409,14 +538,19 @@ function pintarAula() {
   else if (enEspera !== null) mensajes.push(esperando());
   $('#charla').replaceChildren(...mensajes);
   $('#charla').scrollTop = $('#charla').scrollHeight;
+  pintarOjo();
 
   $('#barras').replaceChildren(...Object.entries(info.rasgos).map(([id, nombre]) =>
     el('label', { className: 'barra' }, el('span', { textContent: nombre }), el('b', { textContent: bot.rasgos[id] }),
       el('meter', { min: 0, max: 100, value: bot.rasgos[id] }))));
 
+  pintarAciertos();
   $('#cambios').replaceChildren(...bot.cambios.slice(-4).reverse().map((c) =>
-    el('li', {}, el('span', { textContent: `${info.rasgos[c.rasgo]} ${c.delta > 0 ? '+' : ''}${c.delta} · ${c.motivo}` }),
-      boton('Deshacer', () => accion('deshacer', { id: c.id })))));
+    el('li', {}, el('span', { textContent: c.texto ?? `${info.rasgos[c.rasgo]} ${c.delta > 0 ? '+' : ''}${c.delta} · ${c.motivo}` }),
+      boton('Deshacer', () => hacer(async () => {
+        bot = await api(`bots/${bot.id}/deshacer`, { id: c.id });
+        rellenarTaller();
+      })))));
 
   $('#pendientes').replaceChildren(...(bot.pendientes.length ? bot.pendientes.map((p) => {
     const extra = p.rasgo ? ` (${info.rasgos[p.rasgo]} +${p.delta})` : '';
@@ -506,6 +640,19 @@ const aula = crearAula({
   contar: (datos) => turno('practica', datos),
   guardar: (datos) => accion('movimiento', datos),
   ensenarOrden: (datos) => accion('orden', datos),
+  importar: async (archivo) => {
+    let nuevo;
+    await hacer(async () => {
+      let contenido;
+      try {
+        contenido = JSON.parse(await archivo.text());
+      } catch {
+        throw new Error('Ese archivo no es un escenario.');
+      }
+      nuevo = await api('escenarios', contenido);
+    });
+    return nuevo;
+  },
 });
 
 function pintar() {
@@ -669,6 +816,11 @@ $('#hablar').onsubmit = async (e) => {
   if (!bien) campo.value = texto;
 };
 $('#camara').onclick = encenderCamara;
+$('#videollamada').onclick = videollamada;
+$('#colgar').onclick = cerrarOjo;
+arrastrar($('#barra-llamada'), $('#pantalla'));
+// El marco toma la forma del vídeo para que las cajas caigan sobre las caras.
+$('#ojo-video').onresize = ({ target: v }) => v.videoWidth && $('#pantalla').style.setProperty('--forma', `${v.videoWidth} / ${v.videoHeight}`);
 $('#adjuntar').onclick = () => $('#adjunto').click();
 $('#adjunto').onchange = async (e) => {
   await adjuntar(e.target.files[0]);
@@ -699,6 +851,7 @@ hacer(async () => {
   $('#cerebro').textContent = info.cerebro.tipo === 'ollama' ? `Cerebro: ${info.cerebro.modelo}` : 'Cerebro básico (sin modelo)';
   prepararTaller();
   $('#sucesos').append(...Object.entries(info.sucesos).map(([id, nombre]) => boton(nombre, () => turno('suceso', { suceso: id }))));
+  for (const plano of await api('escenarios')) aula.sumar(plano);
   const lista = await cargarLista();
   if (lista.length) {
     await abrir(lista[0].id);

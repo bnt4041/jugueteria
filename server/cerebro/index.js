@@ -50,6 +50,18 @@ export function crearCerebro({ ollama } = {}) {
       return modelo ? { tipo: 'ollama', modelo } : { tipo: 'basico' };
     },
 
+    /** Lo que el modelo entiende que le piden cambiar, o null si no hay modelo o no contesta. */
+    async interpretar(peticion, senal) {
+      const modelo = await ollama?.detectar();
+      if (!modelo) return null;
+      try {
+        return await ollama.interpretar(peticion, modelo, senal);
+      } catch (error) {
+        if (!senal?.aborted) console.warn(`No he podido interpretarlo: ${error.message}`);
+        return null;
+      }
+    },
+
     async responder(contexto) {
       let aviso;
       const modelo = await ollama?.detectar();

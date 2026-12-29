@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import * as s from '../web/simulador.js';
 import * as c from '../server/caracter.js';
 import { contarPractica, loQuePiden } from '../server/cuerpo.js';
-import { buscarOrden, pideUnSitio } from '../server/ordenes.js';
+import { validar } from '../server/escenarios.js';
+import { buscarOrden, pideUnSitio, valeEn } from '../server/ordenes.js';
 import { crearCerebro } from '../server/cerebro/index.js';
 
 const rodar = (sim, orden, segundos) => { for (let i = 0; i < segundos * 60; i++) s.paso(sim, orden); return sim; };
@@ -143,4 +144,34 @@ test('llega a un sitio enseñado debajo de la mesa', () => {
     s.paso(sim, orden);
   }
   assert.ok(s.enMeta(sim), `se queda en (${sim.x.toFixed(2)}, ${sim.y.toFixed(2)})`);
+});
+
+test('un sitio enseñado es del escenario donde se enseñó', () => {
+  const ficha = c.nuevaFicha({ nombre: 'Pipo' });
+  c.ensenarOrden(ficha, { frase: 've al cubo azul', accion: 'ir_punto', escenario: 'obstaculos', punto: { x: 0.2, y: 1.45 } });
+  c.ensenarOrden(ficha, { frase: 've al cubo azul', accion: 'ir_punto', punto: { x: 0.5, y: 0.5 } });
+  const en = (escenario) => buscarOrden(ficha.ordenes.filter((o) => valeEn(o, escenario)), 've al cubo azul', 'Pipo')?.punto ?? null;
+  assert.deepEqual(en('obstaculos'), { x: 0.2, y: 1.45 });
+  assert.deepEqual(en('casa'), { x: 0.5, y: 0.5 });
+  assert.equal(en('rampa'), null);
+  assert.equal(valeEn({ accion: 'ir_puerta' }, 'obstaculos'), false);
+  assert.equal(valeEn({ accion: 'pasear' }, 'obstaculos'), true);
+});
+
+test('un cuarto importado se valida y se puede recorrer', () => {
+  const archivo = {
+    jugueteria: 'escenario', version: 1, nombre: 'Salón', ancho: 4, fondo: 3,
+    cosas: [{ tipo: 'caja', x: 0.5, y: 0.5, ancho: 0.8, fondo: 0.6, alto: 0.5, giro: 0, color: '#b42828', truco: 1 }],
+    inicio: { x: -1.5, y: -1, rumbo: 0 }, meta: { x: 1.5, y: 1 },
+  };
+  const plano = validar(archivo);
+  assert.equal(plano.cosas[0].truco, undefined);
+  assert.throws(() => validar({ ...archivo, ancho: 90 }), c.Invalido);
+  assert.throws(() => validar({ ...archivo, meta: { x: 9, y: 0 } }), c.Invalido);
+  assert.throws(() => validar({ nombre: 'otra cosa' }), c.Invalido);
+  s.registrarEscenario('mio_prueba', plano);
+  s.crearMundo('mio_prueba', 3, { variar: true });
+  const mundo = s.crearMundo('mio_prueba');
+  assert.equal(mundo.ancho, 4);
+  assert.equal(mundo.cosas[0].x, 0.5);
 });

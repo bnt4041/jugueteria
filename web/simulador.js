@@ -118,6 +118,17 @@ const PLANOS = {
   },
 };
 
+/** Los cuartos importados, tal como llegaron. */
+export const IMPORTADOS = new Map();
+
+export function registrarEscenario(id, plano) {
+  const { ancho, fondo, cosas, inicio, meta } = plano;
+  IMPORTADOS.set(id, plano);
+  ESCENARIOS[id] = { nombre: plano.nombre, nota: 'Sacado de un vídeo.' };
+  // Una copia cada vez: al entrenar se mueven los muebles.
+  PLANOS[id] = () => structuredClone({ ancho, fondo, cosas, inicio, meta });
+}
+
 /**
  * Monta un escenario. Con `variar`, cambian la salida, la meta, los muebles y las fuerzas:
  * así no se aprende de memoria un recorrido ni un número exacto del simulador.

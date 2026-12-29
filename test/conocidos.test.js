@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../server/caracter.js';
-import { aprender, loQueEnsenan, olvidarVisto, pideMirar, reconocer } from '../server/conocidos.js';
+import { aprender, loQueEnsenan, olvidarVisto, pideMirar, reconocer, senalar } from '../server/conocidos.js';
 
 const v = (...n) => { const largo = Math.hypot(...n); return n.map((x) => x / largo); };
 const cara = (rasgos) => ({ rasgos, caja: [0, 0, 1, 1] });
@@ -41,4 +41,14 @@ test('reconoce a quien le han presentado y lo olvida si se lo piden', () => {
   muestras = olvidarVisto(ficha, muestras, ficha.vistos[0].id);
   assert.equal(muestras.length, 1);
   assert.deepEqual(reconocer(ficha, muestras, ana).personas, []);
+});
+
+test('señala cada cara con su nombre, si la conoce', () => {
+  const ficha = { vistos: [{ id: 'a', nombre: 'Ana', tipo: 'persona' }] };
+  const muestras = [{ de: 'a', rasgos: [1, 0] }];
+  const mirada = { caras: [{ caja: [0, 0, 0.2, 0.2], rasgos: [1, 0] }, { caja: [0.5, 0, 0.2, 0.2], rasgos: [0, 1] }], cosa: [0, 1] };
+  assert.deepEqual(senalar(ficha, muestras, mirada), {
+    caras: [{ caja: [0, 0, 0.2, 0.2], nombre: 'Ana' }, { caja: [0.5, 0, 0.2, 0.2], nombre: null }],
+    cosa: null,
+  });
 });

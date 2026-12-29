@@ -1,12 +1,13 @@
 // Hilo aparte: entrena sin congelar la página.
-import { entrenar, examinar } from './simulador.js';
+import { entrenar, examinar, registrarEscenario } from './simulador.js';
 
 let parar = false;
 const respirar = () => new Promise((ok) => setTimeout(ok)); // deja entrar el aviso de parar
 
 onmessage = async ({ data }) => {
   if (data === 'parar') { parar = true; return; }
-  const { escenario, pesos, opciones, rondas, semilla } = data;
+  const { escenario, plano, pesos, opciones, rondas, semilla } = data;
+  if (plano) registrarEscenario(escenario, plano); // este hilo no conoce los importados
   const antes = examinar(escenario, pesos, opciones);
   const curso = entrenar({ escenario, pesos, opciones, rondas, semilla });
   let r = curso.next();

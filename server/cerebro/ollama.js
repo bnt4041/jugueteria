@@ -2,6 +2,7 @@
 // se le pasa la ficha (reglas, rasgos, cuerpo y recuerdos).
 import { COMPONENTES } from '../cuerpo.js';
 import { EMOCIONES, RASGOS } from '../caracter.js';
+import { ESQUEMA, mensajes } from '../interpretar.js';
 
 /**
  * Lo fijo de la ficha. El modelo no vuelve a leer lo que coincide con la vez anterior,
@@ -88,7 +89,7 @@ async function leerATrozos(respuesta, alTexto) {
   return junto;
 }
 
-export function crearOllama({ url = 'http://127.0.0.1:11434', modelo, pedir = fetch } = {}) {
+export function crearOllama({ url = 'http://127.0.0.1:11434', interprete = url, modelo, pedir = fetch } = {}) {
   // Desde qué mensaje se cuenta la charla de cada bot.
   const anclas = new Map();
 
@@ -108,11 +109,12 @@ export function crearOllama({ url = 'http://127.0.0.1:11434', modelo, pedir = fe
     }));
   }
 
-  async function chat(cuerpo) {
-    const r = await pedir(`${url}/api/chat`, {
+  async function chat(cuerpo, senal, donde = url) {
+    const tope = AbortSignal.timeout(120_000);
+    const r = await pedir(`${donde}/api/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      signal: AbortSignal.timeout(120_000),
+      signal: senal ? AbortSignal.any([tope, senal]) : tope,
       // El contexto de serie es corto para la ficha más los documentos. Tiene que ser
       // siempre el mismo: si cambia, Ollama vuelve a cargar el modelo.
       body: JSON.stringify({ think: false, ...cuerpo, options: { num_ctx: 8192, ...cuerpo.options } }),
@@ -147,8 +149,22 @@ export function crearOllama({ url = 'http://127.0.0.1:11434', modelo, pedir = fe
       await r.json();
     },
 
+    /** Si lo que le dicen pide un cambio: elige de una lista cerrada. */
+    async interpretar({ dicho, anterior, vistos, espera = 30_000 }, nombreModelo, senal) {
+      const tope = AbortSignal.timeout(espera);
+      const r = await chat({
+        model: nombreModelo,
+        stream: false,
+        format: ESQUEMA,
+        options: { temperature: 0, num_predict: 30, num_ctx: 4096 },
+        messages: mensajes(dicho, anterior, vistos),
+      }, senal ? AbortSignal.any([tope, senal]) : tope, interprete);
+      return JSON.parse((await r.json()).message.content);
+    },
+
     async responder(contexto, nombreModelo) {
-      const { ficha, entrada, acciones, alTexto } = contexto;
+      const { ficha, entrada, acciones, alTexto, senal } = contexto;
+      let dicho = '';
       const esquema = {
         type: 'object',
         properties: {
@@ -160,17 +176,26 @@ export function crearOllama({ url = 'http://127.0.0.1:11434', modelo, pedir = fe
         },
         required: ['texto', 'emocion', 'accion', 'rasgo', 'aprendizaje'],
       };
-      const r = await chat({
-        model: nombreModelo,
-        stream: Boolean(alTexto),
-        format: esquema,
-        messages: [
-          { role: 'system', content: instrucciones(ficha) },
-          ...historial(ficha),
-          { role: 'user', content: mensajeActual(contexto) },
-        ],
-      });
-      const salida = JSON.parse(alTexto ? await leerATrozos(r, alTexto) : (await r.json()).message.content);
+      let salida;
+      try {
+        const r = await chat({
+          model: nombreModelo,
+          stream: Boolean(alTexto),
+          format: esquema,
+          messages: [
+            { role: 'system', content: instrucciones(ficha) },
+            ...historial(ficha),
+            { role: 'user', content: mensajeActual(contexto) },
+          ],
+        }, senal);
+        salida = JSON.parse(alTexto
+          ? await leerATrozos(r, (texto, fin) => alTexto((dicho = texto), fin))
+          : (await r.json()).message.content);
+      } catch (error) {
+        if (!senal?.aborted) throw error;
+        // Le han cortado: se queda en lo que llevaba dicho, sin aprender nada de ello.
+        return { texto: `${dicho.trim()}…`, emocion: 'curioso', accion: 'ninguna', rasgo: 'curiosidad' };
+      }
       if (entrada.tipo === 'suceso' && salida.aprendizaje) salida.rasgoAprendido = salida.rasgo;
       return salida;
     },

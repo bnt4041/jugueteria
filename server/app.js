@@ -3,14 +3,17 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { crearAlmacen, NoExiste } from './almacen.js';
 import * as c from './caracter.js';
+import { pideAjuste, reaccion } from './ajustes.js';
+import { confirma, propuesta } from './interpretar.js';
 import { buscar } from './biblioteca.js';
 import { crearInternet, temaBuscado } from './internet.js';
 import { crearVoz, SinVoz } from './voz.js';
 import { porFrases } from './frases.js';
 import { ESCENARIOS } from '../web/simulador.js';
+import { cargarEscenarios, guardarEscenario, importados } from './escenarios.js';
 import { accionesPosibles, COMPONENTES, contarPractica, loQuePiden, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
-import { buscarOrden, pideUnSitio } from './ordenes.js';
-import { aprender, loQueEnsenan, olvidarVisto, pideMirar, reconocer } from './conocidos.js';
+import { buscarOrden, pideUnSitio, SOLO_CUARTO, valeEn } from './ordenes.js';
+import { aprender, loQueEnsenan, olvidarVisto, pideMirar, reconocer, senalar } from './conocidos.js';
 import { crearVista, SinVista } from './vista.js';
 
 const WEB = {
@@ -22,6 +25,7 @@ const WEB = {
   '/escena.js': ['escena.js', 'text/javascript'],
   '/aula-virtual.js': ['aula-virtual.js', 'text/javascript'],
   '/entrenador.js': ['entrenador.js', 'text/javascript'],
+  '/oido.js': ['oido.js', 'text/javascript'],
 };
 /** Del cuerpo diseñado solo se sirven el visor y las piezas. */
 const CUERPO = /^\/cuerpos\/([a-z0-9-]+)\/(visor\.html|visor\.js|visor-datos\.js|cableado\.svg|stl\/[a-z_]+\.stl)$/;
@@ -65,9 +69,10 @@ function enVivo(res, voz) {
   };
   return {
     // Se sintetiza mientras el modelo sigue escribiendo, pero de una en una y en orden.
-    frase(frase, hablante) {
+    frase(frase, hablante, senal) {
       cola = cola.then(async () => {
-        if (hablante === undefined) return escribir({ frase });
+        // Si ya le han cortado, ni se molesta en ponerle voz.
+        if (hablante === undefined || senal?.aborted) return escribir({ frase });
         try {
           escribir({ frase, audio: (await voz.decir(frase, hablante)).toString('base64') });
         } catch (error) {
@@ -89,26 +94,59 @@ function enVivo(res, voz) {
 
 export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz(), vista = crearVista() }) {
   const almacen = crearAlmacen(datos);
+  cargarEscenarios(datos);
+  /** Lo que cada bot está contestando ahora, para poder cortarle. */
+  const contestando = new Map();
 
   /** Un turno completo: lo que entra, lo que contesta el bot y lo que cree haber aprendido. */
-  async function turno(ficha, entrada, origen, { conVoz, vivo } = {}) {
+  async function turno(ficha, entrada, origen, { conVoz, vivo, escenario = 'casa' } = {}) {
     const puedeMoverse = (entrada.tipo === 'suceso' && entrada.suceso !== 'practica') || pideMoverse(entrada.texto);
     const conRuedas = entrada.tipo === 'charla' && ficha.cuerpo.ruedas;
     // Lo que le han enseñado manda sobre todo lo demás.
-    const aprendida = conRuedas ? buscarOrden(ficha.ordenes, entrada.texto, ficha.nombre) : null;
-    const pedido = conRuedas && !aprendida ? loQuePiden(entrada.texto) : null;
+    const aqui = ficha.ordenes.filter((o) => valeEn(o, escenario));
+    const aprendida = conRuedas ? buscarOrden(aqui, entrada.texto, ficha.nombre) : null;
+    // Si acababa de preguntar «¿quieres que…?», primero va la contestación. Solo vale para este turno.
+    const preguntado = entrada.tipo === 'charla' ? ficha.propuesta : null;
+    if (preguntado) delete ficha.propuesta;
+    const sino = preguntado ? confirma(entrada.texto, ficha.nombre) : null;
+    if (sino) {
+      c.juzgar(ficha, preguntado, sino === 'si');
+      await almacen.diario(ficha.id, { interpretado: preguntado.frase, cambio: preguntado.cambio, acierto: sino === 'si' });
+    }
+    // Después, lo que pide cambiar de sí mismo; y si solo reacciona, eso también le va cambiando.
+    const ajuste = entrada.tipo === 'charla' && !aprendida && !sino ? pideAjuste(entrada.texto, ficha.nombre) : null;
+    const ajustado = sino === 'no' ? 'Vale, lo dejo como está. Me lo apunto para no repetirlo.'
+      : sino === 'si' ? c.ajustar(ficha, preguntado.ajuste) ?? 'Eso ya no lo puedo aplicar.'
+        : ajuste ? c.ajustar(ficha, ajuste) : null;
+    const sentido = entrada.tipo === 'charla' && !aprendida && !ajustado ? reaccion(entrada.texto) : null;
+    if (sentido) c.reaccionar(ficha, sentido, entrada.texto);
+    const libre = !aprendida && !ajustado;
+    const enOtroSitio = conRuedas && libre ? buscarOrden(ficha.ordenes, entrada.texto, ficha.nombre) : null;
+    const pedido = conRuedas && libre && !enOtroSitio ? loQuePiden(entrada.texto) : null;
+    // Lo que quiere hacer pero no existe donde está: lo dice, en vez de irse a otro escenario.
+    const falta = SOLO_CUARTO[escenario === 'casa' ? null : enOtroSitio?.accion ?? pedido];
     // Sin pasar por el modelo: lo aprendido se hace tal cual, y lo que no sabe lo dice en vez de inventar.
     let fija = null;
     if (aprendida) {
       fija = { texto: aprendida.accion === 'ninguna' ? 'Vale, me quedo quieto.' : '¡Voy! Eso me lo enseñaste.', emocion: 'alegre', accion: aprendida.accion };
-    } else if (conRuedas && !pedido && pideUnSitio(entrada.texto) && !temaBuscado(entrada.texto)) {
+    } else if (ajustado) {
+      // Marcada como «vista»: no es una respuesta que se premie ni un movimiento que se enseñe.
+      fija = { texto: ajustado, emocion: 'alegre', accion: 'ninguna', vista: true };
+    } else if (falta) {
+      fija = { texto: `Aquí no hay ${falta}. Eso está en «${ESCENARIOS.casa.nombre}».`, emocion: 'curioso', accion: 'ninguna' };
+    } else if (enOtroSitio) {
+      const donde = ESCENARIOS[enOtroSitio.escenario ?? 'casa'].nombre;
+      fija = { texto: `Ese sitio lo aprendí en «${donde}», aquí no sé cuál es. ¿Me enseñas?`, emocion: 'curioso', accion: 'ninguna', porAprender: true };
+    } else if (conRuedas && libre && !pedido && pideUnSitio(entrada.texto) && !temaBuscado(entrada.texto)) {
       fija = { texto: 'Todavía no sé ir ahí. ¿Me enseñas?', emocion: 'curioso', accion: 'ninguna', porAprender: true };
     }
     // Preguntar por lo que se ve sin enseñarle nada: que no se lo invente.
     if (!fija && entrada.tipo === 'charla' && ficha.cuerpo.camara && pideMirar(entrada.texto)) {
       fija = { texto: 'Enciende la cámara o mándame una foto y te lo digo.', emocion: 'curioso', accion: 'ninguna' };
     }
-    const acciones = pedido ? ['ninguna', pedido] : puedeMoverse ? accionesPosibles(ficha.cuerpo) : ['ninguna'];
+    const acciones = pedido ? ['ninguna', pedido] : puedeMoverse
+      ? accionesPosibles(ficha.cuerpo).filter((a) => escenario === 'casa' || !Object.hasOwn(SOLO_CUARTO, a))
+      : ['ninguna'];
 
     // Lo que puede consultar: sus documentos y, si tiene internet y se lo piden, Wikipedia.
     // «Busca la pelota» es una orden, no una consulta.
@@ -129,17 +167,38 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     if (hallazgo) consulta.unshift({ titulo: `Wikipedia: ${hallazgo.titulo}`, texto: hallazgo.texto.slice(0, 1500) });
 
     const hablante = conVoz === true && ficha.cuerpo.altavoz ? ficha.voz.hablante : undefined;
-    const frases = vivo && porFrases((frase) => vivo.frase(frase, hablante));
+    const corte = new AbortController();
+    contestando.set(ficha.id, corte);
+    const frases = vivo && porFrases((frase) => vivo.frase(frase, hablante, corte.signal));
+    const anterior = ficha.charla.findLast((m) => m.quien === 'bot' && !m.vista);
     const r = fija ? { ...fija, rasgo: 'curiosidad', cerebro: 'ordenes' }
-      : await cerebro.responder({ ficha, entrada, acciones, consulta, nota, alTexto: frases?.avanzar });
+      : await cerebro.responder({ ficha, entrada, acciones, consulta, nota, alTexto: frases?.avanzar, senal: corte.signal });
     frases?.terminar(r.texto);
     if (pedido) r.accion = pedido;
     const fuentes = [...new Set(consulta.map((x) => x.titulo))];
     c.anotar(ficha, { quien: entrada.tipo === 'suceso' ? 'mundo' : 'persona', texto: entrada.texto, origen });
-    c.anotar(ficha, {
-      quien: 'bot', texto: r.texto, emocion: r.emocion, accion: r.accion, punto: aprendida?.punto, porAprender: r.porAprender, rasgo: r.rasgo,
+    const respuesta = c.anotar(ficha, {
+      quien: 'bot', texto: r.texto, emocion: r.emocion, accion: r.accion, punto: aprendida?.punto, porAprender: r.porAprender, rasgo: r.rasgo, vista: r.vista,
       sinVoz: !ficha.cuerpo.altavoz, aviso: r.aviso ?? sinRed, fuentes, origen,
     });
+    // Lo que no es una frase conocida lo interpreta el modelo, ya contestado para no retrasarle. No aplica nada: pregunta.
+    const interpretable = entrada.tipo === 'charla' && !fija && !sentido && !puedeMoverse && !tema && entrada.texto.length <= 160;
+    if (interpretable && !corte.signal.aborted) {
+      const salida = await cerebro.interpretar({ dicho: entrada.texto, anterior: anterior?.texto, vistos: ficha.interpretaciones }, corte.signal);
+      const idea = propuesta(salida, entrada.texto);
+      const sobreRespuesta = idea?.ajuste.tipo === 'valorar';
+      if (idea && !(sobreRespuesta && (!anterior || anterior.valorada))) {
+        if (sobreRespuesta) {
+          // Se premia la respuesta de antes; la de ahora solo reacciona a eso.
+          idea.ajuste = { ...idea.ajuste, mensaje: anterior.id };
+          respuesta.vista = true;
+        }
+        ficha.propuesta = { cambio: idea.cambio, ajuste: idea.ajuste, frase: entrada.texto };
+        c.anotar(ficha, { quien: 'bot', texto: idea.pregunta, emocion: r.emocion, accion: 'ninguna', rasgo: 'curiosidad', vista: true, sinVoz: !ficha.cuerpo.altavoz, origen });
+        vivo?.frase(idea.pregunta, hablante, corte.signal);
+      }
+    }
+    contestando.delete(ficha.id);
     if (hallazgo) {
       const documento = { titulo: `Wikipedia: ${hallazgo.titulo}`, texto: hallazgo.texto, fuente: hallazgo.fuente };
       c.proponer(ficha, { documento, origen });
@@ -206,6 +265,13 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     await almacen.diario(ficha.id, { origen: 'vivido', entrada: dicho || porDefecto, respuesta, cerebro: 'vista' });
   }
 
+  /** Lo que tiene delante ahora, para la videollamada. No apunta ni aprende nada. */
+  async function vistazo(ficha, d) {
+    if (!ficha.cuerpo.camara) return { ciego: true, caras: [], cosa: null };
+    const mirada = await vista.mirar(Buffer.from(c.texto(d.foto, 2_000_000, 'la foto'), 'base64'));
+    return senalar(ficha, await almacen.muestras(ficha.id), mirada);
+  }
+
   async function archivar(ficha, datosDoc) {
     const documento = c.catalogar(ficha, datosDoc);
     await almacen.guardarBiblioteca(ficha.id, [...(await almacen.biblioteca(ficha.id)), documento]);
@@ -233,7 +299,8 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       const dicho = c.texto(d.texto, 500, 'el mensaje');
       // Con la cámara encendida, solo mira si lo que le dicen va de lo que hay delante.
       if (d.foto && (pideMirar(dicho) || loQueEnsenan(dicho))) return mirar(ficha, d, vivo);
-      return turno(ficha, { tipo: 'charla', texto: dicho }, 'vivido', { conVoz: d.voz, vivo });
+      const escenario = Object.hasOwn(ESCENARIOS, d.escenario) ? d.escenario : 'casa';
+      return turno(ficha, { tipo: 'charla', texto: dicho }, 'vivido', { conVoz: d.voz, vivo, escenario });
     },
     suceso: async (ficha, d, vivo) => {
       if (!Object.hasOwn(SUCESOS, d.suceso)) throw new c.Invalido('Suceso desconocido.');
@@ -257,7 +324,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     orden: async (ficha, d) => {
       if (d.olvidar) return c.olvidarOrden(ficha, d.olvidar);
       c.ensenarOrden(ficha, d);
-      await almacen.diario(ficha.id, { orden: d.frase, accion: d.accion, punto: d.punto });
+      await almacen.diario(ficha.id, { orden: d.frase, accion: d.accion, punto: d.punto, escenario: d.escenario });
     },
     ensenar: async (ficha, d) => {
       c.recordar(ficha, d.texto);
@@ -287,6 +354,10 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     if (recurso === 'estado' && get && !id) {
       return { voz: await voz.estado(), vista: await vista.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, disenos: c.DISENOS, margen: c.MARGEN };
     }
+    if (recurso === 'escenarios' && !id) {
+      if (get) return importados();
+      if (req.method === 'POST') return guardarEscenario(datos, await cuerpoJson(req, 100_000));
+    }
     if (recurso === 'bots' && !id) {
       if (get) return almacen.listar();
       if (req.method === 'POST') {
@@ -301,6 +372,15 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
         const datosNuevos = await cuerpoJson(req);
         return almacen.cambiar(id, (f) => c.editarFicha(f, datosNuevos));
       }
+    }
+    // No espera turno: llega justo mientras el turno está en marcha.
+    if (recurso === 'bots' && id && accion === 'callar' && req.method === 'POST') {
+      contestando.get(id)?.abort();
+      return {};
+    }
+    // Fuera de las acciones: solo lee, así que no reescribe la ficha.
+    if (recurso === 'bots' && id && accion === 'vistazo' && req.method === 'POST') {
+      return vistazo(await almacen.leer(id), await cuerpoJson(req, 2_500_000));
     }
     if (recurso === 'bots' && id && req.method === 'POST' && Object.hasOwn(acciones, accion)) {
       const grande = { documento: 1_500_000, hablar: 2_500_000, mirar: 2_500_000 };

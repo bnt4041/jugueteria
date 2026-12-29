@@ -21,6 +21,7 @@
     <button id="nuevo" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Nuevo bot</button>
     <div class="ajustes">
       <label class="pieza"><input type="checkbox" id="altavoz-pc" checked> Sonido</label>
+      <label class="pieza" title="Se le puede hablar mientras contesta. Desmárcalo si se corta solo."><input type="checkbox" id="interrumpir" checked> Interrumpirle</label>
       <span id="cerebro" class="chapa"></span>
     </div>
   </header>
@@ -76,11 +77,14 @@
       <div id="practica" class="tarjeta">
         <div class="fila">
           <label>Escenario <select id="v-escenario"></select></label>
+          <button type="button" id="v-importar" title="Trae el escenario.json que saca el cuaderno de Kaggle">Importar</button>
+          <input type="file" id="v-archivo" accept=".json" hidden>
           <button type="button" id="v-cambiar">Cambiar cosas de sitio</button>
           <label>Cámara
             <select id="v-camara"><option value="cuarto">Todo</option><option value="seguir">Detrás de él</option><option value="ojos">Sus ojos</option></select>
           </label>
           <label class="pieza"><input type="checkbox" id="v-rayos" checked> Lo que ve</label>
+          <button type="button" id="v-completo">Pantalla completa</button>
         </div>
         <div id="v-leccion" hidden>
           <p id="l-texto" role="status"></p>
@@ -123,31 +127,42 @@
         <div id="v-resultado" class="fila" role="status"></div>
       </div>
       <div class="tarjeta" id="hablando">
-        <div class="cara" data-cara><i></i><i></i></div>
-        <p class="estado" data-estado role="status"></p>
-        <div id="ojo" hidden>
-          <div class="marco">
-            <video id="ojo-video" playsinline muted aria-label="Tu cámara"></video>
-            <img id="ojo-foto" alt="Foto que le vas a enseñar">
-            <button type="button" id="ojo-cerrar" aria-label="Cerrar la imagen">✕</button>
+        <div id="pantalla">
+          <div id="barra-llamada" title="Arrastra para moverla" hidden>
+            <b id="llamada-nombre"></b>
+            <span class="estado" data-estado></span>
           </div>
-          <form id="ojo-ensenar">
-            <input name="nombre" maxlength="40" placeholder="Nombre de quien o de lo que ves" aria-label="Nombre" autocomplete="off">
-            <div class="fila">
-              <button type="button" id="ojo-mirar" class="principal">¿Qué ves?</button>
-              <button type="submit" value="persona">Es una persona</button>
-              <button type="submit" value="cosa">Es un objeto</button>
+          <div class="cara" data-cara><i></i><i></i></div>
+          <div id="ojo" hidden>
+            <div class="marco">
+              <video id="ojo-video" playsinline muted aria-label="Tu cámara"></video>
+              <img id="ojo-foto" alt="Foto que le vas a enseñar">
+              <div id="veo-cajas" aria-hidden="true"></div>
+              <button type="button" id="ojo-cerrar" aria-label="Quitar la imagen">✕</button>
             </div>
-          </form>
+            <form id="ojo-ensenar">
+              <input name="nombre" maxlength="40" placeholder="Nombre de quien o de lo que ves" aria-label="Nombre" autocomplete="off">
+              <div class="fila">
+                <button type="button" id="ojo-mirar" class="principal">¿Qué ves?</button>
+                <button type="submit" value="persona">Es una persona</button>
+                <button type="submit" value="cosa">Es un objeto</button>
+              </div>
+            </form>
+          </div>
+          <p id="veo" role="status" hidden></p>
+          <p id="subtitulo" role="status" hidden></p>
+          <button type="button" id="colgar" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 12.5c-1.2-1.2-1.2-2.6 0-3.3a9 9 0 0 1 11 0c1.2.7 1.2 2.1 0 3.3l-1.6-.6-.4-2.4a7 7 0 0 0-7 0l-.4 2.4z"/></svg>Colgar</button>
         </div>
+        <p class="estado" data-estado role="status"></p>
         <ol id="charla" aria-live="polite"></ol>
         <form id="hablar">
           <input name="texto" maxlength="500" placeholder="Cuéntale algo" aria-label="Mensaje" autocomplete="off" required>
           <button type="submit" class="principal">Decir</button>
           <div class="fila">
-            <button type="button" id="camara" aria-pressed="false">Cámara</button>
-            <button type="button" id="adjuntar">Adjuntar</button>
-            <button type="button" id="conversar" aria-pressed="false">Conversar con voz</button>
+            <button type="button" id="videollamada" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 8.5 17 6.2v7.6L13 11.5zM3.5 5.5h9.5v9H3.5z"/></svg>Videollamada</button>
+            <button type="button" id="conversar" aria-pressed="false" class="solo-icono" title="Conversar con voz" aria-label="Conversar con voz"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2a2 2 0 0 1 2 2v3.6a2 2 0 1 1-4 0V5.2a2 2 0 0 1 2-2M5.8 9a4.2 4.2 0 0 0 8.4 0M10 13.2V16.5"/></svg></button>
+            <button type="button" id="camara" aria-pressed="false" class="solo-icono" title="Encender la cámara" aria-label="Encender la cámara"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.8h3.2l1.3-1.8h5l1.3 1.8H17v8.4H3zM12.3 11a2.3 2.3 0 1 1-4.6 0a2.3 2.3 0 1 1 4.6 0"/></svg></button>
+            <button type="button" id="adjuntar" class="solo-icono" title="Adjuntar una foto o un documento" aria-label="Adjuntar una foto o un documento"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.2 8.6 9 12.8a2 2 0 1 1-2.8-2.8l4.9-4.9a3 3 0 0 1 4.2 4.2l-5 5"/></svg></button>
           </div>
           <input type="file" id="adjunto" accept="image/*,.txt,.md,.markdown,.csv,.json,.html,.htm" hidden>
         </form>
@@ -181,6 +196,7 @@
         <div class="tarjeta">
           <h2>Carácter</h2>
           <div id="barras"></div>
+          <p id="aciertos" class="nota"></p>
           <ul id="cambios" class="lista"></ul>
         </div>
       </div>

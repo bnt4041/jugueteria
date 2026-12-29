@@ -3,6 +3,15 @@ import { plano } from './cuerpo.js';
 
 export const ENSENABLES = ['ir_punto', 'ir_puerta', 'ir_ventana', 'ir_base', 'ir_pelota', 'jugar_pelota', 'pasear', 'ninguna'];
 
+/** Movimientos que necesitan algo que solo hay en el cuarto. */
+export const SOLO_CUARTO = { ir_puerta: 'puerta', ir_ventana: 'ventana', ir_base: 'base', ir_pelota: 'pelota', jugar_pelota: 'pelota' };
+
+/** Un sitio solo vale en el escenario donde se enseñó; la puerta y la pelota, solo en el cuarto. */
+export function valeEn(orden, escenario) {
+  if (orden.accion === 'ir_punto') return (orden.escenario ?? 'casa') === escenario;
+  return escenario === 'casa' || !Object.hasOwn(SOLO_CUARTO, orden.accion);
+}
+
 /** Palabras que no dicen adónde ni qué: «pero muévete y ponte debajo de la mesa» es «debajo mesa». */
 const RELLENO = new Set(('a al el la los las un una unos unas de del y o que por favor porfa pero ahora ya venga anda oye vale '
   + 'tambien hacia hasta en te me mi tu lo se ve vete ven muevete mueve ponte pon vuelve acercate vaya quiero puedes').split(' '));

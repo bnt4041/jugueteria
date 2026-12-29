@@ -33,6 +33,14 @@ export function reconocer(ficha, muestras, mirada) {
   };
 }
 
+/** Dónde está cada cara y cómo se llama, y qué tiene en el centro: para enseñar lo que ve. */
+export function senalar(ficha, muestras, mirada) {
+  return {
+    caras: mirada.caras.map((c) => ({ caja: c.caja, nombre: elMas(ficha, muestras, c.rasgos, 'persona')?.nombre ?? null })),
+    cosa: elMas(ficha, muestras, mirada.cosa, 'cosa')?.nombre ?? null,
+  };
+}
+
 /** Guarda otra foto de alguien o de algo. Devuelve el conocido y las muestras que quedan. */
 export function aprender(ficha, muestras, { nombre, tipo, foto }, mirada) {
   const limpio = texto(nombre, 40, 'el nombre');

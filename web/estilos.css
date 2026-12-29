@@ -5,10 +5,10 @@
   --lateral: #f7f7f5;
   --papel: #ffffff;
   --campo: #fbfbfa;
-  --tinta: #37352f;
-  --suave: #6f6e69;
-  --linea: #e9e9e7;
-  --borde: #dfdedb;
+  --tinta: #23221f;
+  --suave: #71706b;
+  --linea: #ecebe9;
+  --borde: #dcdbd7;
   --relleno: #f1f1ef;
   --encima: rgba(55, 53, 47, 0.08);
   --acento: #1a73c9;
@@ -39,28 +39,36 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; padding-left: 232px; background: var(--fondo); color: var(--tinta); font: 14.5px/1.5 ui-sans-serif, -apple-system, "Segoe UI Variable Text", "Segoe UI", Helvetica, Arial, sans-serif; }
-h1, h2 { font-family: ui-sans-serif, -apple-system, "Segoe UI Variable Display", "Segoe UI", Helvetica, Arial, sans-serif; }
-h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+/* Corbel para leer y Bahnschrift (una DIN, la de los planos) para rotular. */
+body {
+  margin: 0; padding-left: 232px; background: var(--fondo); color: var(--tinta);
+  font: 15px/1.55 Corbel, "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: lining-nums;
+}
+h1, h2, .marca, legend, #titulo-ficha { font-family: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif; font-weight: 600; }
+h2 { font-size: 14px; letter-spacing: 0.01em; margin: 0 0 10px; }
+/* Cifras de instrumento: misma anchura y alineadas. */
+#v-datos dd, .barra b, .rango output, #e-curva text, #e-curva td { font-family: Bahnschrift, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 
 /* --- Barra lateral ----------------------------------------------------- */
 
 header { position: fixed; inset: 0 auto 0 0; z-index: 5; width: 232px; display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; overflow-y: auto; background: var(--lateral); border-right: 1px solid var(--linea); }
-.marca { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 2px 8px; font-weight: 600; white-space: nowrap; }
+.marca { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 2px 8px; font-size: 15px; letter-spacing: 0.01em; white-space: nowrap; }
 header #bots { width: 100%; flex: none; background: transparent; border-color: transparent; font-weight: 500; cursor: pointer; }
 header #bots:hover { background: var(--encima); }
 nav { display: flex; flex-direction: column; flex: none; gap: 1px; margin-top: 10px; }
 header button { display: flex; align-items: center; gap: 10px; flex: none; min-height: 30px; padding: 2px 8px; background: transparent; border: 0; color: var(--suave); font-weight: 500; text-align: left; }
 header button:hover:not(:disabled) { background: var(--encima); }
 nav button[aria-current="page"], nav button[aria-current="page"]:hover:not(:disabled) { background: var(--encima); color: var(--tinta); font-weight: 600; }
-header svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+button svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+header svg { width: 18px; height: 18px; }
 .ajustes { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: auto; padding: 8px; font-size: 13px; color: var(--suave); }
 .ajustes .pieza { margin: 0; }
 
 /* --- Página ------------------------------------------------------------ */
 
-main { max-width: 900px; margin: 0 auto; padding: 40px 48px 56px; }
-#titulo-pagina { margin: 0 0 20px; font-size: 38px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; }
+main { max-width: 880px; margin: 0 auto; padding: 44px 48px 64px; }
+#titulo-pagina { margin: 0 0 26px; font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: 0.005em; }
 body[data-sala="taller"] main { max-width: 720px; }
 body[data-sala="cuerpo"] main { max-width: 1100px; }
 
@@ -86,12 +94,12 @@ input[type="file"]::file-selector-button { font: inherit; color: inherit; backgr
 
 /* --- Piezas comunes ---------------------------------------------------- */
 
-.tarjeta { background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; padding: 16px; min-width: 0; }
+.tarjeta { background: var(--papel); border: 1px solid var(--linea); border-radius: 6px; padding: 18px; min-width: 0; }
 .dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
 .columna { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .fila input[name="texto"], .valorar input { flex: 1; min-width: 0; }
-.nota { color: var(--suave); font-size: 13px; margin: 4px 0; }
+.nota { color: var(--suave); font-size: 13.5px; margin: 4px 0; }
 .chapa { display: inline-block; font-size: 12px; color: var(--suave); background: var(--relleno); border-radius: 4px; padding: 1px 6px; }
 #error { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--coral); border-radius: 6px; }
 
@@ -159,11 +167,38 @@ li.bot > button.principal { display: block; margin-top: 6px; font-size: 13px; mi
 
 #hablar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 #hablar .fila { grid-column: 1 / -1; gap: 4px; }
-#hablar .fila button { border-color: transparent; color: var(--suave); white-space: nowrap; padding: 3px 6px; font-size: 13px; }
+#hablar .fila button { display: flex; align-items: center; gap: 5px; border-color: transparent; color: var(--suave); white-space: nowrap; padding: 3px 7px; font-size: 13.5px; }
+#hablar .fila button svg { width: 15px; height: 15px; }
+#hablar .solo-icono { width: 32px; padding: 3px; justify-content: center; }
+#hablar .solo-icono svg { width: 17px; height: 17px; }
 #hablar .fila button[aria-pressed="true"] { border-color: var(--coral); color: var(--sobre-acento); }
 /* La cámara o la foto ocupan el sitio de los ojos. */
-#hablando:has(#ojo:not([hidden])) .cara { display: none; }
+#hablando:not([data-llamada]):has(#ojo:not([hidden])) .cara { display: none; }
+#pantalla { position: relative; display: flex; flex-direction: column; gap: 8px; }
 #ojo { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+/* Videollamada: él a lo grande, tú en una esquina y lo que dice, debajo. */
+/* La videollamada: una ventana que flota sobre todo y se arrastra por su barra. */
+#hablando[data-llamada] #pantalla { position: fixed; top: 64px; right: 16px; z-index: 50; width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 80px); overflow-y: auto; gap: 0; background: var(--papel); border: 1px solid var(--borde); border-radius: 10px; box-shadow: 0 16px 48px rgb(0 0 0 / 0.24); }
+#barra-llamada { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex: none; padding: 8px 12px; cursor: move; touch-action: none; user-select: none; }
+#barra-llamada .estado { margin: 0; font-size: 12px; }
+#hablando[data-llamada] .cara { height: clamp(84px, 16dvh, 132px); border-radius: 0; }
+#hablando[data-llamada] #ojo { margin: 0; }
+#hablando[data-llamada] .marco { flex: none; aspect-ratio: var(--forma, 4 / 3); background: #000; border-radius: 0; }
+#hablando[data-llamada] .marco video { height: 100%; object-fit: cover; }
+#veo-cajas { position: absolute; inset: 0; pointer-events: none; }
+#veo-cajas span { position: absolute; border: 2px solid #fff; border-radius: 6px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4); }
+#veo-cajas span.conocida { border-color: #6fe0c2; }
+#veo-cajas b { position: absolute; left: -2px; bottom: 100%; padding: 1px 7px; border-radius: 4px; background: rgb(0 0 0 / 0.7); color: #fff; font-size: 12px; white-space: nowrap; }
+#veo { margin: 0; padding: 8px 12px 0; font-size: 13px; color: var(--suave); }
+#subtitulo { flex: none; margin: 0; padding: 6px 12px 0; font-size: 14px; }
+#colgar { flex: none; align-self: center; display: flex; align-items: center; gap: 6px; margin: 10px 0 12px; background: var(--coral); border-color: var(--coral); color: #fff; }
+#colgar:hover:not(:disabled) { background: var(--coral); filter: brightness(1.08); }
+#colgar[hidden] { display: none; }
+/* El escenario ocupando toda la pantalla. */
+#v-completo { margin-left: auto; }
+body.escenario-completo { overflow: hidden; }
+body.escenario-completo #practica { position: fixed; inset: 0; z-index: 40; height: 100dvh; margin: 0; border: 0; border-radius: 0; overflow-y: auto; background: var(--papel); }
+body.escenario-completo #v-lienzo { flex: 1 1 0; height: auto; min-height: 240px; }
 .marco { position: relative; background: var(--relleno); border-radius: 8px; overflow: hidden; }
 .marco video, .marco img { display: block; width: 100%; height: clamp(130px, 22vh, 240px); object-fit: contain; }
 #ojo #ojo-cerrar { position: absolute; top: 6px; right: 6px; width: 30px; padding: 0; }

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { COMPONENTES, DE_SERIE } from './cuerpo.js';
 import { claves, ENSENABLES, frasear } from './ordenes.js';
-import { ESCENARIOS, PESOS } from '../web/simulador.js';
+import { crearMundo, ESCENARIOS, PESOS } from '../web/simulador.js';
 
 export const RASGOS = { curiosidad: 'Curiosidad', timidez: 'Timidez', humor: 'Humor', carino: 'Cariño' };
 export const EMOCIONES = ['tranquilo', 'curioso', 'alegre', 'timido', 'triste', 'sorprendido', 'cansado'];
@@ -76,6 +76,7 @@ export function completar(ficha) {
   ficha.movimiento ??= {};
   ficha.ordenes ??= [];
   ficha.vistos ??= [];
+  ficha.interpretaciones ??= [];
   ficha.diseno ??= disenoPorNombre(ficha.nombre);
   ficha.cuerpo = cuerpoDesde({}, ficha.cuerpo);
   return ficha;
@@ -105,6 +106,7 @@ export function nuevaFicha(datos = {}) {
     movimiento: {},
     ordenes: [],
     vistos: [],
+    interpretaciones: [],
     recuerdos: [],
     pendientes: [],
     cambios: [],
@@ -164,7 +166,105 @@ export function deshacer(ficha, id) {
   const i = ficha.cambios.findIndex((c) => c.id === id);
   if (i < 0) throw new Invalido('Ese cambio ya no existe.');
   const [cambio] = ficha.cambios.splice(i, 1);
-  ficha.rasgos[cambio.rasgo] = limitar(ficha.rasgos[cambio.rasgo] - cambio.delta, 0, 100);
+  // Lo ajustado hablando guarda cómo estaba; la experiencia, cuánto movió un rasgo.
+  if (cambio.recuerdo) olvidar(ficha, cambio.recuerdo);
+  for (const [campo, antes] of Object.entries(cambio.antes ?? {})) {
+    if (Array.isArray(antes)) ficha[campo] = antes;
+    else Object.assign(ficha[campo], antes);
+  }
+  if (cambio.rasgo) ficha.rasgos[cambio.rasgo] = limitar(ficha.rasgos[cambio.rasgo] - cambio.delta, 0, 100);
+}
+
+/** Reírse con él o decirle algo bonito le va cambiando, dentro del margen. */
+export function reaccionar(ficha, rasgo, dicho) {
+  cambiarRasgo(ficha, rasgo, 2, `Reacción: «${dicho.slice(0, 60)}»`, 'vivido');
+}
+
+const ADJETIVO = { curiosidad: 'curioso', timidez: 'tímido', humor: 'gracioso', carino: 'cariñoso' };
+const BREVE = 'Contesta con una sola frase corta.';
+const LARGO = 'Explícate con algo de detalle.';
+const DESHAZ = ' Si no te convence, di «deshaz eso».';
+
+function apuntar(ficha, texto, extra) {
+  ficha.cambios.push({ id: randomUUID().slice(0, 8), texto, ...extra, origen: 'vivido', fecha: ahora() });
+  ficha.cambios = ficha.cambios.slice(-MAX_CAMBIOS);
+}
+
+/** Premiar o corregir de palabra lo último que dijo. Null si no hay nada que valorar. */
+function valorarHablando(ficha, { signo, correccion, mensaje }) {
+  // Lo que interpretó el modelo señala la respuesta de la que se hablaba.
+  const ultimo = ficha.charla.findLast((m) => m.quien === 'bot');
+  // La corrección puede llegar después de un «eso está mal», con su respuesta de por medio.
+  const m = mensaje ? ficha.charla.find((x) => x.id === mensaje)
+    : correccion ? ficha.charla.findLast((x) => x.quien === 'bot' && !x.vista) : ultimo;
+  if (!m || m.vista) return null;
+  if (!m.valorada) valorar(ficha, m.id, signo, correccion);
+  else if (correccion && m.valorada < 0) {
+    const previo = ficha.charla.slice(0, ficha.charla.indexOf(m)).reverse().find((x) => x.quien !== 'bot');
+    recordar(ficha, `Ante «${previo?.texto.slice(0, 80)}» es mejor responder: «${correccion.slice(0, 100)}»`);
+  } else return null;
+  if (correccion) return 'Apuntado. La próxima vez lo digo así.';
+  return signo > 0 ? '¡Gracias! Lo tendré en cuenta.' : 'Vaya, lo siento. ¿Qué tenía que decir? Dime «mejor di…».';
+}
+
+/** Aplica lo que le piden de palabra y devuelve lo que contesta, o null si no había nada que hacer. */
+export function ajustar(ficha, a) {
+  if (a.tipo === 'valorar') return valorarHablando(ficha, a);
+  if (a.tipo === 'tono') {
+    const antes = ficha.voz.tono;
+    const tono = limitar(Math.round((antes + a.signo * 0.1) * 100) / 100, 0.8, 1.6);
+    if (tono === antes) return 'De ahí no puedo pasar.';
+    apuntar(ficha, `Voz: tono ${antes} → ${tono}`, { antes: { voz: { tono: antes } } });
+    ficha.voz.tono = tono;
+    return `Vale, hablo más ${a.signo > 0 ? 'agudo y rápido' : 'grave y despacio'}.${DESHAZ}`;
+  }
+  if (a.tipo === 'otraVoz') {
+    apuntar(ficha, 'Voz: cambiada', { antes: { voz: { hablante: ficha.voz.hablante } } });
+    ficha.voz.hablante = ficha.voz.hablante === 1 ? 0 : 1;
+    return `¿Qué tal esta voz?${DESHAZ}`;
+  }
+  if (a.tipo === 'rasgo') {
+    // Pedirlo es como mover el deslizador del Taller: cambia también su punto de partida.
+    const mover = (n) => limitar(n + a.signo * 10, 0, 100);
+    const antes = { base: { [a.rasgo]: ficha.base[a.rasgo] }, rasgos: { [a.rasgo]: ficha.rasgos[a.rasgo] } };
+    const como = `${a.signo > 0 ? 'más' : 'menos'} ${ADJETIVO[a.rasgo]}`;
+    if (mover(ficha.rasgos[a.rasgo]) === ficha.rasgos[a.rasgo]) return `No puedo ser ${como} de lo que soy.`;
+    apuntar(ficha, `${RASGOS[a.rasgo]} ${a.signo > 0 ? '+' : '-'}10, porque se lo pediste`, { antes });
+    ficha.base[a.rasgo] = mover(ficha.base[a.rasgo]);
+    ficha.rasgos[a.rasgo] = mover(ficha.rasgos[a.rasgo]);
+    return `Vale, voy a ser un poco ${como}.${DESHAZ}`;
+  }
+  if (a.tipo === 'largo' || a.tipo === 'regla') {
+    const nueva = a.tipo === 'largo' ? (a.breve ? BREVE : LARGO) : `${a.texto[0].toUpperCase()}${a.texto.slice(1)}.`;
+    const quedan = ficha.reglas.filter((r) => r !== nueva && !(a.tipo === 'largo' && (r === BREVE || r === LARGO)));
+    if (quedan.length >= 20) return 'Ya tengo demasiadas reglas. Borra alguna en el Taller.';
+    apuntar(ficha, `Regla nueva: «${nueva}»`, { antes: { reglas: ficha.reglas } });
+    ficha.reglas = [...quedan, nueva];
+    if (a.tipo === 'largo') return `Vale, ${a.breve ? 'seré breve' : 'me explicaré más'}.${DESHAZ}`;
+    return `Me lo apunto como regla.${DESHAZ}`;
+  }
+  if (a.tipo === 'nombre') {
+    const recuerdos = ficha.recuerdos.length;
+    recordar(ficha, `A la persona que habla contigo la llamas ${a.nombre}.`);
+    if (ficha.recuerdos.length > recuerdos) apuntar(ficha, `Te llama ${a.nombre}`, { recuerdo: ficha.recuerdos.at(-1).id });
+    return `Vale, ${a.nombre}.`;
+  }
+  if (a.tipo === 'deshacer') {
+    const ultimo = ficha.cambios.at(-1);
+    if (!ultimo) return 'No he cambiado nada todavía.';
+    deshacer(ficha, ultimo.id);
+    return `Deshecho: ${ultimo.texto ?? `${RASGOS[ultimo.rasgo]} ${ultimo.delta > 0 ? '+' : ''}${ultimo.delta}`}.`;
+  }
+  const ultimos = ficha.cambios.slice(-3).map((x) => x.texto ?? `${RASGOS[x.rasgo]} ${x.delta > 0 ? '+' : ''}${x.delta}`);
+  return ultimos.length ? `Lo último que he cambiado: ${ultimos.join('; ')}.` : 'No he cambiado nada todavía.';
+}
+
+const MAX_INTERPRETADAS = 50;
+
+/** Si acertó al interpretar: es la tendencia que dirá si se le puede dejar solo, y sus ejemplos. */
+export function juzgar(ficha, { frase, cambio }, ok) {
+  ficha.interpretaciones.push({ frase, cambio, ok, fecha: ahora() });
+  ficha.interpretaciones = ficha.interpretaciones.slice(-MAX_INTERPRETADAS);
 }
 
 /** Premiar (+1) o corregir (-1) una respuesta. Lo ensayado pesa la mitad. */
@@ -235,12 +335,19 @@ export function ensenarOrden(ficha, d) {
   if (!ENSENABLES.includes(d.accion)) throw new Invalido('Movimiento desconocido.');
   const orden = { id: randomUUID().slice(0, 8), frase, accion: d.accion, fecha: ahora() };
   if (d.accion === 'ir_punto') {
+    // Un sitio es de un escenario: el mismo punto en otro cae en cualquier parte.
+    const escenario = d.escenario ?? 'casa';
+    if (!Object.hasOwn(ESCENARIOS, escenario)) throw new Invalido('Escenario desconocido.');
+    const { ancho, fondo } = crearMundo(escenario);
     const { x, y } = d.punto ?? {};
-    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 1.7 || Math.abs(y) > 1.4) throw new Invalido('Ese sitio está fuera del cuarto.');
+    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > ancho / 2 || Math.abs(y) > fondo / 2) throw new Invalido('Ese sitio está fuera del escenario.');
+    orden.escenario = escenario;
     orden.punto = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
   }
   const suyas = claves(frase, ficha.nombre).join(' ');
-  const misma = (o) => frasear(o.frase) === frasear(frase) || (suyas !== '' && claves(o.frase, ficha.nombre).join(' ') === suyas);
+  // La misma frase puede llevar a un sitio distinto en cada escenario.
+  const otroSitio = (o) => o.accion === 'ir_punto' && orden.accion === 'ir_punto' && (o.escenario ?? 'casa') !== orden.escenario;
+  const misma = (o) => !otroSitio(o) && (frasear(o.frase) === frasear(frase) || (suyas !== '' && claves(o.frase, ficha.nombre).join(' ') === suyas));
   ficha.ordenes = [...ficha.ordenes.filter((o) => !misma(o)), orden].slice(-MAX_ORDENES);
 }
 

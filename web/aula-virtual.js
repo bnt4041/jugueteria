@@ -1,5 +1,5 @@
 // Los mandos del entorno virtual: conducir, dejarle ir solo, entrenar y ver cómo va.
-import { aPorLaPelota, aPunto, crearMundo, crearSim, decidir, empujar, enMeta, ESCENARIOS, estilo, hueco, LIMITE, mirar, paso, VISTA } from './simulador.js';
+import { aPorLaPelota, aPunto, crearMundo, crearSim, decidir, empujar, enMeta, ESCENARIOS, estilo, hueco, IMPORTADOS, LIMITE, mirar, paso, registrarEscenario, VISTA } from './simulador.js';
 import { crearEscena } from './escena.js';
 
 const $ = (s) => document.querySelector(s);
@@ -9,7 +9,7 @@ const PELOTA = { ir_pelota: 0, jugar_pelota: 3 }; // toques que le da
 const PASO = 1 / 60;
 const numero = (x, d = 0) => x.toLocaleString('es', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export function crearAula({ contar, guardar, ensenarOrden }) {
+export function crearAula({ contar, guardar, ensenarOrden, importar }) {
   const lienzo = $('#v-lienzo'), escena = crearEscena(lienzo);
   let bot = null, visible = false, cuerpoPuesto = null;
   let escenario = 'casa', semilla = 0, sim = null;
@@ -155,6 +155,7 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
     $('#v-escenario').value = escenario;
     $('#v-escenario').disabled = entrenando || Boolean(propuesta);
     $('#v-cambiar').disabled = entrenando;
+    $('#v-importar').disabled = entrenando || Boolean(propuesta);
     for (const b of document.querySelectorAll('#v-mandos button, #v-sitios button')) b.disabled = !ruedas || entrenando;
     $('#v-empujar').disabled = entrenando || sim.volcado;
     $('#v-empezar').disabled = entrenando;
@@ -166,6 +167,7 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
 
     $('#v-leccion').hidden = !leccion;
     if (leccion) {
+      for (const o of $('#l-accion').options) o.disabled = escenario !== 'casa' && (Object.hasOwn(SITIO, o.value) || Object.hasOwn(PELOTA, o.value));
       $('#l-texto').textContent = `Enseñándole «${leccion.frase}». Pulsa en el suelo donde debe ir, o condúcelo, y luego «Es aquí».`;
     }
 
@@ -270,7 +272,7 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
       pintar();
     };
     hilo.onerror = () => { dejarDeEntrenar(); pintar(); $('#e-estado').textContent = 'El entrenamiento ha fallado. Recarga la página y prueba otra vez.'; };
-    hilo.postMessage({ escenario, rondas, opciones: opciones(), pesos: aprendido()?.pesos ?? null, semilla: Math.floor(Math.random() * 1e6) });
+    hilo.postMessage({ escenario, plano: IMPORTADOS.get(escenario), rondas, opciones: opciones(), pesos: aprendido()?.pesos ?? null, semilla: Math.floor(Math.random() * 1e6) });
     ensayar(); pintar();
   }
   function dejarDeEntrenar() {
@@ -287,7 +289,7 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
     $('#v-resultado').textContent = `Aprendido. La próxima vez que oiga «${frase}», hará esto.`;
     return true;
   }
-  $('#l-aqui').onclick = () => { const punto = { x: sim.x, y: sim.y }; parar(); aprender({ accion: 'ir_punto', punto }); };
+  $('#l-aqui').onclick = () => { const punto = { x: sim.x, y: sim.y }; parar(); aprender({ accion: 'ir_punto', punto, escenario }); };
   $('#l-accion').onchange = async (e) => {
     const accion = e.target.value;
     e.target.value = '';
@@ -306,8 +308,39 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
   };
   $('#e-olvidar').onclick = async () => { if (await guardar({ escenario, olvidar: true })) pintar(); };
 
+  // --- Pantalla completa ---
+  const estaCompleto = () => document.body.classList.contains('escenario-completo');
+  function completo(si) {
+    if (si === estaCompleto()) return;
+    document.body.classList.toggle('escenario-completo', si);
+    $('#v-completo').textContent = si ? 'Salir de pantalla completa' : 'Pantalla completa';
+    // Se maximiza la página entera para que la videollamada siga flotando encima.
+    // Si el navegador no deja, el escenario ocupa la ventana y ya está.
+    if (si) document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    sucio = true;
+  }
+  $('#v-completo').onclick = () => completo(!estaCompleto());
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) completo(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') completo(false); });
+
   // --- Mandos ---
   for (const [id, e] of Object.entries(ESCENARIOS)) $('#v-escenario').append(new Option(e.nombre, id));
+  /** Suma a la lista un cuarto importado. */
+  function sumar({ id, ...plano }) {
+    if (!Object.hasOwn(ESCENARIOS, id)) $('#v-escenario').append(new Option(plano.nombre, id));
+    registrarEscenario(id, plano);
+  }
+  $('#v-importar').onclick = () => $('#v-archivo').click();
+  $('#v-archivo').onchange = async (e) => {
+    const [archivo] = e.target.files;
+    e.target.value = '';
+    if (!archivo || taller || propuesta) return;
+    const nuevo = await importar(archivo);
+    if (!nuevo) return;
+    sumar(nuevo);
+    escenario = nuevo.id; semilla = 0; parar(); montar(); pintar();
+  };
   $('#v-escenario').onchange = (e) => { escenario = e.target.value; semilla = 0; parar(); montar(); pintar(); };
   $('#v-cambiar').onclick = () => { semilla = 1 + Math.floor(Math.random() * 1e6); parar(); montar(); pintar(); };
   $('#v-empezar').onclick = () => { parar(); montar(); pintar(); };
@@ -369,9 +402,10 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
   if (!escena) {
     $('#practica').replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Este navegador no puede mostrar 3D (WebGL 2).' }));
     $('#entrenar').hidden = true;
-    return { mostrar() {}, ocultar() {}, hacer() {}, ensenar() {} };
+    return { mostrar() {}, ocultar() {}, hacer() {}, ensenar() {}, sumar() {}, escenario: () => 'casa' };
   }
   const api = {
+    sumar: (plano) => sumar(plano),
     /** La ficha ha cambiado o se entra en la sala. */
     mostrar(ficha) {
       if (ficha.id !== bot?.id) {
@@ -385,14 +419,15 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
       ponerOjos(); pintar();
       if (!visible) { visible = true; antes = performance.now(); requestAnimationFrame(tic); }
     },
-    ocultar() { visible = false; pulsadas.clear(); },
-    /** Lo que el bot ha decidido hacer al hablar con él. */
+    ocultar() { completo(false); visible = false; pulsadas.clear(); },
+    /** Dónde está ahora: va con lo que se le dice. */
+    escenario: () => escenario,
+    /** Lo que el bot ha decidido hacer al hablar con él. Nunca le cambia de escenario. */
     hacer(accion, punto) {
       if (taller || propuesta || !bot?.cuerpo.ruedas || accion === 'ninguna') return;
       leccion = null;
       if (accion === 'ir_punto') {
         if (!punto) return;
-        if (escenario !== 'casa') { escenario = 'casa'; semilla = 0; montar(); }
         paseo = 0;
         irSolo(punto);
         ruta = {};
@@ -400,7 +435,7 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
       }
       const pelota = Object.hasOwn(PELOTA, accion);
       // Los sitios y la pelota solo están en el cuarto.
-      if ((SITIO[accion] || pelota) && escenario !== 'casa') { escenario = 'casa'; semilla = 0; montar(); }
+      if ((SITIO[accion] || pelota) && escenario !== 'casa') return;
       paseo = accion === 'pasear' ? 3 : 0;
       if (pelota) {
         dejarPelota();
@@ -416,7 +451,6 @@ export function crearAula({ contar, guardar, ensenarOrden }) {
     ensenar(frase) {
       if (taller || propuesta || !bot?.cuerpo.ruedas) return;
       parar();
-      if (escenario !== 'casa') { escenario = 'casa'; semilla = 0; montar(); }
       if (sim.volcado) montar();
       leccion = { frase };
       resultado = null;
