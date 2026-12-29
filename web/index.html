@@ -23,6 +23,7 @@
       <label class="pieza"><input type="checkbox" id="altavoz-pc" checked> Sonido</label>
       <label class="pieza" title="Se le puede hablar mientras contesta. Desmárcalo si se corta solo."><input type="checkbox" id="interrumpir" checked> Interrumpirle</label>
       <span id="cerebro" class="chapa"></span>
+      <span id="yo" hidden><span id="yo-correo"></span> · <a href="/oauth2/sign_out">Salir</a></span>
     </div>
   </header>
 
@@ -30,6 +31,7 @@
     <h1 id="titulo-pagina"></h1>
     <p id="error" role="alert" hidden></p>
     <section id="taller" hidden>
+      <p id="sin-bots" class="tarjeta" hidden></p>
       <form id="ficha" class="tarjeta formulario">
         <h2 id="titulo-ficha">Diseña tu bot</h2>
         <label>Nombre <input name="nombre" maxlength="30" required autocomplete="off"></label>
@@ -56,6 +58,12 @@
         <label>Contexto: lo que debe saber siempre
           <textarea name="contexto" rows="4" maxlength="2000" placeholder="Vives en casa de Ana. Por las mañanas hay colegio."></textarea>
         </label>
+        <fieldset id="f-usuarios" hidden>
+          <legend>Quién puede usarlo</legend>
+          <label>Correos de Google, separados por comas <input name="usuarios" autocomplete="off" placeholder="nadie más que tú"></label>
+          <p class="nota">Registrados (pulsa para añadir):</p>
+          <div id="registrados" class="fila"></div>
+        </fieldset>
         <div class="fila">
           <button type="submit" class="principal">Guardar</button>
           <span id="guardado" role="status"></span>

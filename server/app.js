@@ -16,9 +16,13 @@ import { accionesPosibles, COMPONENTES, contarPractica, loQuePiden, percibir, pi
 import { buscarOrden, pideUnSitio, SOLO_CUARTO, valeEn } from './ordenes.js';
 import { aprender, loQueEnsenan, olvidarVisto, pideDedos, pideMirar, reconocer, senalar } from './conocidos.js';
 import { crearVista, SinVista } from './vista.js';
+import { correos, crearUsuarios, Prohibido } from './usuarios.js';
 
 const WEB = {
   '/': ['index.html', 'text/html'],
+  '/portada': ['portada/portada.html', 'text/html'],
+  '/privacidad': ['portada/privacidad.html', 'text/html'],
+  '/cookies': ['portada/cookies.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/estilos.css': ['estilos.css', 'text/css'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
@@ -28,9 +32,11 @@ const WEB = {
   '/entrenador.js': ['entrenador.js', 'text/javascript'],
   '/oido.js': ['oido.js', 'text/javascript'],
 };
+/** La portada, para quien aún no ha entrado. Es lo único que el inicio de sesión deja ver sin cuenta. */
+const PORTADA = /^\/portada\/([a-z]+\.(css|js|svg|woff2|png))$/;
 /** Del cuerpo diseñado solo se sirven el visor y las piezas. */
 const CUERPO = /^\/cuerpos\/([a-z0-9-]+)\/(visor\.html|visor\.js|visor-datos\.js|cableado\.svg|stl\/[a-z_]+\.stl)$/;
-const TIPOS = { html: 'text/html', js: 'text/javascript', svg: 'image/svg+xml', stl: 'model/stl' };
+const TIPOS = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', stl: 'model/stl', woff2: 'font/woff2', png: 'image/png' };
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 async function cuerpoCrudo(req, max) {
@@ -54,7 +60,7 @@ async function cuerpoJson(req, max = 20_000) {
 }
 
 const cabeceras = (tipo) => ({
-  'content-type': tipo.startsWith('audio/') ? tipo : `${tipo}; charset=utf-8`,
+  'content-type': /^(audio|font|image\/png)/.test(tipo) ? tipo : `${tipo}; charset=utf-8`,
   'cache-control': 'no-store',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:; img-src 'self' data: blob:",
   'x-content-type-options': 'nosniff',
@@ -93,8 +99,9 @@ function enVivo(res, voz) {
   };
 }
 
-export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz(), vista = crearVista(), dominio }) {
+export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz(), vista = crearVista(), dominio, admin }) {
   const almacen = crearAlmacen(datos);
+  const usuarios = crearUsuarios(datos, admin);
   cargarEscenarios(datos);
   /** Lo que cada bot está contestando ahora, para poder cortarle. */
   const contestando = new Map();
@@ -356,7 +363,18 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     olvidar: async (ficha, d) => c.olvidar(ficha, d.id),
   };
 
-  async function api(req, ruta, vivo) {
+  /** A quien no administra no se le enseña con quién más comparte el bot. */
+  const paraEl = (valor, quien) => {
+    if (quien.admin || !valor?.usuarios) return valor;
+    const { usuarios: _, ...resto } = valor;
+    return resto;
+  };
+  const soloAdmin = (quien) => {
+    if (!quien.admin) throw new Prohibido('Solo lo puede hacer el administrador.');
+  };
+  const tieneBots = async (quien) => quien.admin || (await almacen.listar(quien.correo)).length > 0;
+
+  async function api(req, ruta, vivo, quien) {
     const [recurso, id, accion, sobra] = ruta.split('/').slice(2);
     const get = req.method === 'GET';
     if (sobra !== undefined) throw new NoExiste('No existe.');
@@ -366,20 +384,35 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       throw new c.Invalido('Tipo de contenido no válido.');
     }
 
+    // Antes de nada: un bot que no es suyo es como si no existiera.
+    if (recurso === 'bots' && id && !quien.admin && !(await almacen.leer(id)).usuarios?.includes(quien.correo)) {
+      throw new NoExiste('Ese bot no existe.');
+    }
+
     if (recurso === 'oir' && req.method === 'POST' && !id) {
+      // Transcribir gasta máquina: no para quien se acaba de registrar y aún no tiene bot.
+      if (!(await tieneBots(quien))) throw new Prohibido('Todavía no tienes ningún bot.');
       return { texto: await voz.transcribir(await cuerpoCrudo(req, 5_000_000)) };
     }
     if (recurso === 'estado' && get && !id) {
-      return { voz: await voz.estado(), vista: await vista.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, disenos: c.DISENOS, margen: c.MARGEN };
+      const yo = usuarios.activo ? { yo: quien, registrados: quien.admin ? await usuarios.registrados() : undefined } : {};
+      return { voz: await voz.estado(), vista: await vista.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, disenos: c.DISENOS, margen: c.MARGEN, ...yo };
     }
     if (recurso === 'escenarios' && !id) {
-      if (get) return importados();
-      if (req.method === 'POST') return guardarEscenario(datos, await cuerpoJson(req, 100_000));
+      // Los cuartos salen de vídeos de una casa: solo para quien tiene algún bot.
+      if (get) return (await tieneBots(quien)) ? importados() : [];
+      if (req.method === 'POST') {
+        soloAdmin(quien);
+        return guardarEscenario(datos, await cuerpoJson(req, 100_000));
+      }
     }
     if (recurso === 'bots' && !id) {
-      if (get) return almacen.listar();
+      if (get) return almacen.listar(quien.admin ? undefined : quien.correo);
       if (req.method === 'POST') {
-        const ficha = c.nuevaFicha(await cuerpoJson(req));
+        soloAdmin(quien);
+        const pedido = await cuerpoJson(req);
+        const ficha = c.nuevaFicha(pedido);
+        if (pedido.usuarios !== undefined) ficha.usuarios = correos(pedido.usuarios);
         await almacen.guardar(ficha);
         return ficha;
       }
@@ -388,7 +421,10 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       if (get) return almacen.leer(id);
       if (req.method === 'PUT') {
         const datosNuevos = await cuerpoJson(req);
-        return almacen.cambiar(id, (f) => c.editarFicha(f, datosNuevos));
+        return almacen.cambiar(id, (f) => {
+          c.editarFicha(f, datosNuevos);
+          if (quien.admin && datosNuevos.usuarios !== undefined) f.usuarios = correos(datosNuevos.usuarios);
+        });
       }
     }
     // No espera turno: llega justo mientras el turno está en marcha.
@@ -424,14 +460,22 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       if (!LOCAL.test(host) && !(dominio && host === dominio)) return json(403, { error: 'Solo acceso local.' });
       const ruta = new URL(req.url, 'http://localhost').pathname;
       if (ruta.startsWith('/api/')) {
-        const resultado = await api(req, ruta, vivo);
+        const quien = await usuarios.quien(req);
+        const resultado = paraEl(await api(req, ruta, vivo, quien), quien);
         // Si lo que sale es una ficha, el modelo la va leyendo para la próxima vez.
         if (resultado.charla) cerebro.calentar?.(resultado);
         return vivo ? vivo.terminar(resultado) : json(200, resultado);
       }
-      if (req.method === 'GET' && Object.hasOwn(WEB, ruta)) {
-        const [archivo, tipo] = WEB[ruta];
+      // Con usuarios, en la raíz está la portada y la aplicación en /jugar. En el PC se abre directamente.
+      const pagina = ruta === '/jugar' ? '/' : ruta === '/' && usuarios.activo ? '/portada' : ruta;
+      if (req.method === 'GET' && Object.hasOwn(WEB, pagina)) {
+        const [archivo, tipo] = WEB[pagina];
         return enviar(200, tipo, await readFile(new URL(`../web/${archivo}`, import.meta.url)));
+      }
+      const suelto = req.method === 'GET' && ruta.match(PORTADA);
+      if (suelto) {
+        const contenido = await readFile(new URL(`../web/portada/${suelto[1]}`, import.meta.url)).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+        if (contenido) return enviar(200, TIPOS[suelto[2]], contenido);
       }
       const pieza = req.method === 'GET' && ruta.match(CUERPO);
       if (pieza && c.DISENOS.includes(pieza[1])) {
@@ -442,6 +486,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       json(404, { error: 'No existe.' });
     } catch (error) {
       if (error instanceof c.Invalido) return fallo(400, error.message);
+      if (error instanceof Prohibido) return fallo(403, error.message);
       if (error instanceof NoExiste) return fallo(404, error.message);
       if (error instanceof SinVoz || error instanceof SinVista) return fallo(503, error.message);
       console.error(error);

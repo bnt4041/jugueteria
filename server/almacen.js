@@ -51,7 +51,8 @@ export function crearAlmacen(raiz) {
     guardarMuestras: (id, muestras) => escribir(id, 'vista.json', muestras),
     guardarBiblioteca: (id, documentos) => escribir(id, 'biblioteca.json', documentos),
 
-    async listar() {
+    /** Todos, o solo los que se han asignado a un correo. */
+    async listar(correo) {
       let entradas = [];
       try {
         entradas = await readdir(join(raiz, 'bots'), { withFileTypes: true });
@@ -68,6 +69,7 @@ export function crearAlmacen(raiz) {
         }
       }
       return fichas
+        .filter((f) => !correo || f.usuarios?.includes(correo))
         .sort((a, b) => a.creado.localeCompare(b.creado))
         .map(({ id, nombre }) => ({ id, nombre }));
     },
