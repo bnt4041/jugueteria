@@ -30,6 +30,8 @@ const boton = (texto, onclick, props = {}) => el('button', { type: 'button', tex
 
 async function pedir(ruta, opciones) {
   const r = await fetch(`/api/${ruta}`, opciones);
+  // La sesión ha caducado: al recargar se vuelve a pedir.
+  if (r.status === 401) location.reload();
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'No ha funcionado.');
   return r;
 }
@@ -664,6 +666,14 @@ function pintar() {
     b.disabled = !bot && b.dataset.sala !== 'taller';
   }
   $('#titulo-ficha').textContent = bot ? `Diseño de ${bot.nombre}` : 'Diseña tu bot';
+  // Quien no administra no crea bots: sin ninguno asignado solo ve el aviso.
+  const invitado = info?.yo && !info.yo.admin;
+  $('#nuevo').hidden = Boolean(invitado);
+  $('#bots').hidden = Boolean(invitado && !bot);
+  $('#v-importar').hidden = Boolean(invitado);
+  $('#f-usuarios').hidden = !info?.yo?.admin;
+  $('#sin-bots').hidden = !(invitado && !bot);
+  $('#ficha').hidden = Boolean(invitado && !bot);
   pintarEstado();
   if (sala !== 'aula' || !bot) {
     aula.ocultar();
@@ -694,11 +704,25 @@ function rellenarTaller() {
   f.tono.value = bot?.voz.tono ?? 1.15;
   f.reglas.value = (bot?.reglas ?? REGLAS).join('\n');
   f.contexto.value = bot?.contexto ?? '';
+  f.usuarios.value = bot?.usuarios?.join(', ') ?? '';
   for (const id of Object.keys(info.rasgos)) {
     f[`r-${id}`].value = bot?.base[id] ?? 50;
     f[`r-${id}`].nextElementSibling.value = f[`r-${id}`].value;
   }
   for (const id of Object.keys(info.componentes)) f[`c-${id}`].checked = bot?.cuerpo[id] ?? id !== 'internet';
+}
+
+/** El correo de quien ha entrado y, para el administrador, a quién puede asignar. */
+function prepararUsuarios() {
+  if (!info.yo) return;
+  $('#yo').hidden = false;
+  $('#yo-correo').textContent = info.yo.correo;
+  $('#sin-bots').textContent = `Todavía no tienes ningún bot. Pide al administrador que te asigne uno a ${info.yo.correo} y recarga la página.`;
+  const campo = $('#ficha').elements.usuarios;
+  $('#registrados').replaceChildren(...(info.registrados?.length ? info.registrados.map((correo) => boton(correo, () => {
+    const lista = campo.value.split(/[\s,;]+/).filter(Boolean);
+    if (!lista.includes(correo)) campo.value = [...lista, correo].join(', ');
+  })) : [el('span', { className: 'nota', textContent: 'Todavía no se ha registrado nadie.' })]));
 }
 
 function prepararTaller() {
@@ -729,6 +753,7 @@ $('#ficha').onsubmit = async (e) => {
     contexto: f.contexto.value,
     diseno: f.diseno.value,
   };
+  if (info.yo?.admin) datos.usuarios = f.usuarios.value;
   $('#guardado').textContent = '';
   const bien = await hacer(async () => {
     bot = bot ? await api(`bots/${bot.id}`, datos, 'PUT') : await api('bots', datos);
@@ -850,6 +875,7 @@ hacer(async () => {
   info = await api('estado');
   $('#cerebro').textContent = info.cerebro.tipo === 'ollama' ? `Cerebro: ${info.cerebro.modelo}` : 'Cerebro básico (sin modelo)';
   prepararTaller();
+  prepararUsuarios();
   $('#sucesos').append(...Object.entries(info.sucesos).map(([id, nombre]) => boton(nombre, () => turno('suceso', { suceso: id }))));
   for (const plano of await api('escenarios')) aula.sumar(plano);
   const lista = await cargarLista();

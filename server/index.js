@@ -19,7 +19,7 @@ const cerebro = crearCerebro({ ollama: crearOllama({ url: ollama, interprete, mo
 const voz = crearVoz({ boca: env.JUGUETERIA_BOCA || undefined, oido: env.JUGUETERIA_OIDO || undefined });
 const vista = crearVista({ ojo: env.JUGUETERIA_VISTA || undefined, ollama });
 
-crearApp({ datos, cerebro, voz, vista, dominio: env.JUGUETERIA_DOMINIO }).listen(puerto, escucha, async () => {
+crearApp({ datos, cerebro, voz, vista, dominio: env.JUGUETERIA_DOMINIO, admin: env.JUGUETERIA_ADMIN }).listen(puerto, escucha, async () => {
   const { tipo, modelo } = await cerebro.estado();
   console.log(`La Juguetería abierta en http://localhost:${puerto}`);
   console.log(tipo === 'ollama' ? `Cerebro: ${modelo} (Ollama)` : 'Cerebro: básico (sin modelo)');

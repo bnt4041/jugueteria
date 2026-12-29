@@ -16,6 +16,7 @@ import { accionesPosibles, COMPONENTES, contarPractica, loQuePiden, percibir, pi
 import { buscarOrden, pideUnSitio, SOLO_CUARTO, valeEn } from './ordenes.js';
 import { aprender, loQueEnsenan, olvidarVisto, pideDedos, pideMirar, reconocer, senalar } from './conocidos.js';
 import { crearVista, SinVista } from './vista.js';
+import { correos, crearUsuarios, Prohibido } from './usuarios.js';
 
 const WEB = {
   '/': ['index.html', 'text/html'],
@@ -93,8 +94,9 @@ function enVivo(res, voz) {
   };
 }
 
-export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz(), vista = crearVista(), dominio }) {
+export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz(), vista = crearVista(), dominio, admin }) {
   const almacen = crearAlmacen(datos);
+  const usuarios = crearUsuarios(datos, admin);
   cargarEscenarios(datos);
   /** Lo que cada bot está contestando ahora, para poder cortarle. */
   const contestando = new Map();
@@ -356,7 +358,18 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     olvidar: async (ficha, d) => c.olvidar(ficha, d.id),
   };
 
-  async function api(req, ruta, vivo) {
+  /** A quien no administra no se le enseña con quién más comparte el bot. */
+  const paraEl = (valor, quien) => {
+    if (quien.admin || !valor?.usuarios) return valor;
+    const { usuarios: _, ...resto } = valor;
+    return resto;
+  };
+  const soloAdmin = (quien) => {
+    if (!quien.admin) throw new Prohibido('Solo lo puede hacer el administrador.');
+  };
+  const tieneBots = async (quien) => quien.admin || (await almacen.listar(quien.correo)).length > 0;
+
+  async function api(req, ruta, vivo, quien) {
     const [recurso, id, accion, sobra] = ruta.split('/').slice(2);
     const get = req.method === 'GET';
     if (sobra !== undefined) throw new NoExiste('No existe.');
@@ -366,20 +379,35 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       throw new c.Invalido('Tipo de contenido no válido.');
     }
 
+    // Antes de nada: un bot que no es suyo es como si no existiera.
+    if (recurso === 'bots' && id && !quien.admin && !(await almacen.leer(id)).usuarios?.includes(quien.correo)) {
+      throw new NoExiste('Ese bot no existe.');
+    }
+
     if (recurso === 'oir' && req.method === 'POST' && !id) {
+      // Transcribir gasta máquina: no para quien se acaba de registrar y aún no tiene bot.
+      if (!(await tieneBots(quien))) throw new Prohibido('Todavía no tienes ningún bot.');
       return { texto: await voz.transcribir(await cuerpoCrudo(req, 5_000_000)) };
     }
     if (recurso === 'estado' && get && !id) {
-      return { voz: await voz.estado(), vista: await vista.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, disenos: c.DISENOS, margen: c.MARGEN };
+      const yo = usuarios.activo ? { yo: quien, registrados: quien.admin ? await usuarios.registrados() : undefined } : {};
+      return { voz: await voz.estado(), vista: await vista.estado(), cerebro: await cerebro.estado(), rasgos: c.RASGOS, componentes: COMPONENTES, sucesos: SUCESOS, formas: c.FORMAS, disenos: c.DISENOS, margen: c.MARGEN, ...yo };
     }
     if (recurso === 'escenarios' && !id) {
-      if (get) return importados();
-      if (req.method === 'POST') return guardarEscenario(datos, await cuerpoJson(req, 100_000));
+      // Los cuartos salen de vídeos de una casa: solo para quien tiene algún bot.
+      if (get) return (await tieneBots(quien)) ? importados() : [];
+      if (req.method === 'POST') {
+        soloAdmin(quien);
+        return guardarEscenario(datos, await cuerpoJson(req, 100_000));
+      }
     }
     if (recurso === 'bots' && !id) {
-      if (get) return almacen.listar();
+      if (get) return almacen.listar(quien.admin ? undefined : quien.correo);
       if (req.method === 'POST') {
-        const ficha = c.nuevaFicha(await cuerpoJson(req));
+        soloAdmin(quien);
+        const pedido = await cuerpoJson(req);
+        const ficha = c.nuevaFicha(pedido);
+        if (pedido.usuarios !== undefined) ficha.usuarios = correos(pedido.usuarios);
         await almacen.guardar(ficha);
         return ficha;
       }
@@ -388,7 +416,10 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       if (get) return almacen.leer(id);
       if (req.method === 'PUT') {
         const datosNuevos = await cuerpoJson(req);
-        return almacen.cambiar(id, (f) => c.editarFicha(f, datosNuevos));
+        return almacen.cambiar(id, (f) => {
+          c.editarFicha(f, datosNuevos);
+          if (quien.admin && datosNuevos.usuarios !== undefined) f.usuarios = correos(datosNuevos.usuarios);
+        });
       }
     }
     // No espera turno: llega justo mientras el turno está en marcha.
@@ -424,7 +455,8 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       if (!LOCAL.test(host) && !(dominio && host === dominio)) return json(403, { error: 'Solo acceso local.' });
       const ruta = new URL(req.url, 'http://localhost').pathname;
       if (ruta.startsWith('/api/')) {
-        const resultado = await api(req, ruta, vivo);
+        const quien = await usuarios.quien(req);
+        const resultado = paraEl(await api(req, ruta, vivo, quien), quien);
         // Si lo que sale es una ficha, el modelo la va leyendo para la próxima vez.
         if (resultado.charla) cerebro.calentar?.(resultado);
         return vivo ? vivo.terminar(resultado) : json(200, resultado);
@@ -442,6 +474,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       json(404, { error: 'No existe.' });
     } catch (error) {
       if (error instanceof c.Invalido) return fallo(400, error.message);
+      if (error instanceof Prohibido) return fallo(403, error.message);
       if (error instanceof NoExiste) return fallo(404, error.message);
       if (error instanceof SinVoz || error instanceof SinVista) return fallo(503, error.message);
       console.error(error);

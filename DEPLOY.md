@@ -3,8 +3,8 @@
 Todo va en Docker: el portal, los dos Ollama, la voz, el oído y la vista. En el servidor solo queda
 publicado el portal, y solo para el propio servidor (`127.0.0.1:4600`).
 
-**La Juguetería no tiene usuarios ni contraseña propia.** Quien llega a ella puede hablar con todos
-los bots y ver a quién conocen. No publiques el puerto 4600: entra por un túnel SSH o pon delante
+**La Juguetería no tiene contraseña propia, y de serie tampoco usuarios.** Quien llega a ella puede
+hablar con todos los bots y ver a quién conocen. No publiques el puerto 4600: entra por un túnel SSH o pon delante
 HTTPS con contraseña.
 
 ## Qué hace falta
@@ -78,6 +78,23 @@ ver todos los bots.
 Si en el VPS ya hay otro proxy en los puertos 80 y 443, no actives el perfil `web`: en `.env` pon
 solo `JUGUETERIA_DOMINIO`, y haz que tu proxy pida contraseña, dé HTTPS y mande a
 `127.0.0.1:4600` conservando la cabecera `Host`.
+
+## Usuarios con cuenta de Google
+
+Si delante pones un inicio de sesión que mande el correo en la cabecera `X-Forwarded-Email`
+(por ejemplo [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) con Google), la Juguetería
+puede distinguir usuarios. Se activa con la variable `JUGUETERIA_ADMIN` del portal:
+
+```ini
+JUGUETERIA_ADMIN=tu@correo.com   # varios, separados por comas
+```
+
+- El administrador ve todos los bots, los crea y dice quién usa cada uno (Taller → «Quién puede usarlo»).
+- Los demás no crean bots y solo ven los que se les asignen. En ellos pueden hablar, entrenar y editar.
+- Quien entra queda apuntado en `datos/usuarios.json`.
+
+**El portal se cree esa cabecera.** Define la variable solo si no se puede llegar a él sin pasar por
+el inicio de sesión, y que este sustituya la cabecera que mande el navegador.
 
 ## Llevarte los bots de tu PC
 
