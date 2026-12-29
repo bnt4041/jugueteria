@@ -62,7 +62,7 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
 
   function acabar(llego) {
     if (modo === 'ensayo') { ensayar(); return; }
-    if (llego && paseo > 1) { paseo--; irSolo(alAzar()); return; }
+    if (llego && paseo > 1) { paseo--; irSolo(alAzar()); ruta = {}; return; }
     resultado = { escenario, llego, choques: sim.choques, segundos: Math.round(sim.tiempo * 10) / 10, volcado: sim.volcado, solo: modo === 'solo' && !juego && !leccion, juego: juego && { ...juego } };
     gesto = sim.volcado || !llego ? 'triste' : 'alegre';
     parar(); ponerOjos(); pintar();
@@ -446,6 +446,8 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
         return;
       }
       irSolo(SITIO[accion] ? sim.mundo.sitios[SITIO[accion]] : alAzar());
+      // Paseando esquiva como al ir a un sitio enseñado: yendo derecho se queda encajado.
+      if (accion === 'pasear') ruta = {};
     },
     /** Empieza la lección: a partir de aquí se le muestra qué hacer al oír esa frase. */
     ensenar(frase) {

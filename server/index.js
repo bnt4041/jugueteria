@@ -3,15 +3,23 @@ import { crearApp } from './app.js';
 import { crearAlmacen } from './almacen.js';
 import { crearCerebro } from './cerebro/index.js';
 import { crearOllama } from './cerebro/ollama.js';
+import { crearVoz } from './voz.js';
+import { crearVista } from './vista.js';
 
-const puerto = Number(process.env.PORT) || 4600;
+// Sin variables, todo en este PC. En Docker (compose.vps.yaml) cada servicio tiene su nombre.
+const env = process.env;
+const puerto = Number(env.PORT) || 4600;
+// Solo 127.0.0.1: la Juguetería no se ve desde la red. Dentro de un contenedor hace falta 0.0.0.0.
+const escucha = env.JUGUETERIA_ESCUCHA || '127.0.0.1';
+const ollama = env.JUGUETERIA_OLLAMA || undefined;
 const datos = process.env.JUGUETERIA_DATOS || fileURLToPath(new URL('../datos', import.meta.url));
 // El intérprete es un segundo Ollama (compose.yaml); sin él, el bot solo entiende las frases conocidas.
 const interprete = process.env.JUGUETERIA_INTERPRETE || 'http://127.0.0.1:4604';
-const cerebro = crearCerebro({ ollama: crearOllama({ interprete, modelo: process.env.JUGUETERIA_MODELO }) });
+const cerebro = crearCerebro({ ollama: crearOllama({ url: ollama, interprete, modelo: env.JUGUETERIA_MODELO }) });
+const voz = crearVoz({ boca: env.JUGUETERIA_BOCA || undefined, oido: env.JUGUETERIA_OIDO || undefined });
+const vista = crearVista({ ojo: env.JUGUETERIA_VISTA || undefined, ollama });
 
-// Solo 127.0.0.1: la Juguetería no se ve desde la red.
-crearApp({ datos, cerebro }).listen(puerto, '127.0.0.1', async () => {
+crearApp({ datos, cerebro, voz, vista, dominio: env.JUGUETERIA_DOMINIO }).listen(puerto, escucha, async () => {
   const { tipo, modelo } = await cerebro.estado();
   console.log(`La Juguetería abierta en http://localhost:${puerto}`);
   console.log(tipo === 'ollama' ? `Cerebro: ${modelo} (Ollama)` : 'Cerebro: básico (sin modelo)');

@@ -45,6 +45,8 @@ export function pideMoverse(texto) {
   return ORDEN.test(plano(texto));
 }
 
+const PASEAR = /\b(recorre(lo)?|explora|(muevete|pasea) por|date una vuelta)\b/;
+
 /**
  * La acción que se le pide, cuando las palabras lo dejan claro. Así no depende de que el
  * modelo acierte a elegirla. `null` si no nombra ningún sitio ni la pelota.
@@ -55,6 +57,7 @@ export function loQuePiden(texto) {
     if (/\b(juega|jugamos|a jugar|quieres jugar|empuja|chuta|golpea|dale)\b/.test(t)) return 'jugar_pelota';
     if (ORDEN.test(t) || /\b(busca|coge)\b/.test(t)) return 'ir_pelota';
   }
+  if (PASEAR.test(t)) return 'pasear';
   if (!ORDEN.test(t)) return null;
   const sitio = t.match(/\b(puerta|ventana|base)\b/)?.[1];
   if (sitio) return `ir_${sitio}`;

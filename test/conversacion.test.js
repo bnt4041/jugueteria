@@ -220,7 +220,7 @@ test('si el modelo solo suelta «...», lo dice con palabras y la voz no falla',
   const enviar = (ruta, cuerpo, cabeceras) => fetch(`http://127.0.0.1:${app.address().port}/api/${ruta}`, { method: 'POST', headers: { 'content-type': 'application/json', ...cabeceras }, body: JSON.stringify(cuerpo) });
   const { id } = await (await enviar('bots', { nombre: 'Pipo' })).json();
 
-  const r = await enviar(`bots/${id}/hablar`, { texto: 'cuenta los cilindros', voz: true }, { accept: 'application/x-ndjson' });
+  const r = await enviar(`bots/${id}/hablar`, { texto: 'dime algo bonito', voz: true }, { accept: 'application/x-ndjson' });
   const partes = (await r.text()).trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(partes.at(-1).fin.charla.at(-1).texto, 'No sé qué decir.');
   assert.deepEqual(leido, ['No sé qué decir.'], 'a la voz no le llega nada que no suene');

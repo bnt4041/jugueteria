@@ -1,0 +1,53 @@
+# Añadido para un servidor: el portal también en Docker y nada más a la vista.
+# Se usa junto a compose.yaml (COMPOSE_FILE en .env). Ver DEPLOY.md.
+
+services:
+  portal:
+    image: jugueteria-portal
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    environment:
+      JUGUETERIA_OLLAMA: http://ollama:11434
+      JUGUETERIA_INTERPRETE: http://interprete:11434
+      JUGUETERIA_BOCA: http://boca:8100
+      JUGUETERIA_OIDO: http://oido:9000
+      JUGUETERIA_VISTA: http://vista:8200
+      JUGUETERIA_DOMINIO: ${JUGUETERIA_DOMINIO:-}
+    ports:
+      # Solo desde el propio servidor: se entra por un túnel SSH.
+      - "127.0.0.1:4600:4600"
+    volumes:
+      - ./datos:/datos
+    restart: unless-stopped
+
+  # Opcional: COMPOSE_PROFILES=web. Publica los puertos 80 y 443.
+  caddy:
+    image: caddy:2
+    profiles: ["web"]
+    environment:
+      JUGUETERIA_DOMINIO: ${JUGUETERIA_DOMINIO:-}
+      JUGUETERIA_USUARIO: ${JUGUETERIA_USUARIO:-}
+      JUGUETERIA_CLAVE_HASH: ${JUGUETERIA_CLAVE_HASH:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    restart: unless-stopped
+
+  # Entre contenedores se hablan por nombre: no hace falta publicar sus puertos.
+  ollama:
+    ports: !reset []
+  interprete:
+    ports: !reset []
+  boca:
+    ports: !reset []
+  oido:
+    ports: !reset []
+  vista:
+    ports: !reset []
+
+volumes:
+  caddy:

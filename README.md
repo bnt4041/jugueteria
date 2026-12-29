@@ -16,6 +16,8 @@ Abre <http://localhost:4600>.
 npm test
 ```
 
+Para llevarla a un servidor, con el portal también en Docker, ver [DEPLOY.md](DEPLOY.md).
+
 ## Modelo, voz y vista con Docker
 
 ```powershell
@@ -56,7 +58,8 @@ rampa y sorpresa. Todo se calcula en el navegador, sin instalar nada.
   la pelota» va a darle tres toques (en cuartos revueltos a veces se queda en uno o dos).
 - **Lo que hay alrededor:** sabe lo que hay en el escenario donde está. «¿Qué ves?», «¿cuántos cilindros
   hay?», «¿hay algún sofá?», «¿de qué color es el sofá?», y «busca la caja amarilla» o «ve a la mesa» le
-  llevan hasta allí. Lo contesta el código, no el modelo, y necesita la cámara (y ruedas para ir). En los
+  llevan hasta allí. «Cuenta los cilindros» también vale, «¿seguro? revisa» lo vuelve a mirar y «recorre el
+  cuarto» le hace dar una vuelta. Lo contesta el código, no el modelo, y necesita la cámara (y ruedas para ir). En los
   cuartos importados solo hay cajas y cilindros, sin nombre de mueble.
 - **Enseñarle órdenes:** «Enseñar movimiento», bajo cualquier respuesta. Lo llevas al sitio o eliges una
   acción y lo recuerda para esa frase y otras que digan lo mismo. Si le piden ir a un sitio que no

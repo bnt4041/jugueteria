@@ -11,10 +11,10 @@ import { crearVoz, SinVoz } from './voz.js';
 import { porFrases, seLee } from './frases.js';
 import { ESCENARIOS } from '../web/simulador.js';
 import { cargarEscenarios, guardarEscenario, importados } from './escenarios.js';
-import { mirarEntorno } from './entorno.js';
+import { mirarEntorno, pideRepasar } from './entorno.js';
 import { accionesPosibles, COMPONENTES, contarPractica, loQuePiden, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
 import { buscarOrden, pideUnSitio, SOLO_CUARTO, valeEn } from './ordenes.js';
-import { aprender, loQueEnsenan, olvidarVisto, pideMirar, reconocer, senalar } from './conocidos.js';
+import { aprender, loQueEnsenan, olvidarVisto, pideDedos, pideMirar, reconocer, senalar } from './conocidos.js';
 import { crearVista, SinVista } from './vista.js';
 
 const WEB = {
@@ -93,7 +93,7 @@ function enVivo(res, voz) {
   };
 }
 
-export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz(), vista = crearVista() }) {
+export function crearApp({ datos, cerebro, internet = crearInternet(), voz = crearVoz(), vista = crearVista(), dominio }) {
   const almacen = crearAlmacen(datos);
   cargarEscenarios(datos);
   /** Lo que cada bot está contestando ahora, para poder cortarle. */
@@ -127,7 +127,12 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     // Lo que quiere hacer pero no existe donde está: lo dice, en vez de irse a otro escenario.
     const falta = SOLO_CUARTO[escenario === 'casa' ? null : enOtroSitio?.accion ?? pedido];
     // Preguntar por lo que hay en el escenario o mandarle a algo que se ve.
-    const alrededor = entrada.tipo === 'charla' && libre ? mirarEntorno({ dicho: entrada.texto, escenario, semilla, en, cuerpo: ficha.cuerpo, pedido }) : {};
+    const alrededor = entrada.tipo === 'charla' && libre ? mirarEntorno({ dicho: entrada.texto, escenario, semilla, en, cuerpo: ficha.cuerpo, pedido,
+      antes: ficha.charla.filter((m) => m.quien === 'persona').slice(-4).reverse().map((m) => m.texto),
+    }) : {};
+    // «¿Seguro? Míralo bien» sigue preguntando por los dedos de antes.
+    const antesDicho = ficha.charla.findLast((m) => m.quien === 'persona' && !pideRepasar(m.texto))?.texto;
+    const dedos = entrada.tipo === 'charla' && libre && (pideDedos(entrada.texto) || (pideRepasar(entrada.texto) && Boolean(antesDicho) && pideDedos(antesDicho)));
     // Sin pasar por el modelo: lo aprendido se hace tal cual, y lo que no sabe lo dice en vez de inventar.
     let fija = null;
     if (aprendida) {
@@ -135,6 +140,9 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     } else if (ajustado) {
       // Marcada como «vista»: no es una respuesta que se premie ni un movimiento que se enseñe.
       fija = { texto: ajustado, emocion: 'alegre', accion: 'ninguna', vista: true };
+    } else if (dedos) {
+      const texto = ficha.cuerpo.camara ? 'Todavía no sé contar dedos. Reconozco caras y las cosas que me enseñes.' : 'No tengo cámara para verlos.';
+      fija = { texto, emocion: 'curioso', accion: 'ninguna' };
     } else if (falta) {
       fija = { texto: `Aquí no hay ${falta}. Eso está en «${ESCENARIOS.casa.nombre}».`, emocion: 'curioso', accion: 'ninguna' };
     } else if (enOtroSitio) {
@@ -142,6 +150,8 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       fija = { texto: `Ese sitio lo aprendí en «${donde}», aquí no sé cuál es. ¿Me enseñas?`, emocion: 'curioso', accion: 'ninguna', porAprender: true };
     } else if (alrededor.fija) {
       fija = alrededor.fija;
+    } else if (pedido === 'pasear') {
+      fija = { texto: '¡Voy a dar una vuelta!', emocion: 'alegre', accion: 'pasear' };
     } else if(conRuedas && libre && !pedido && pideUnSitio(entrada.texto) && !temaBuscado(entrada.texto)) {
       fija = { texto: 'Todavía no sé ir ahí. ¿Me enseñas?', emocion: 'curioso', accion: 'ninguna', porAprender: true };
     }
@@ -303,7 +313,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     hablar: async (ficha, d, vivo) => {
       const dicho = c.texto(d.texto, 500, 'el mensaje');
       // Con la cámara encendida, solo mira si lo que le dicen va de lo que hay delante.
-      if (d.foto && (pideMirar(dicho) || loQueEnsenan(dicho))) return mirar(ficha, d, vivo);
+      if (d.foto && !pideDedos(dicho) && (pideMirar(dicho) || loQueEnsenan(dicho))) return mirar(ficha, d, vivo);
       const escenario = Object.hasOwn(ESCENARIOS, d.escenario) ? d.escenario : 'casa';
       // Cómo está montado y dónde está él, para que hable de lo mismo que se ve en pantalla.
       const semilla = Number.isInteger(d.semilla) && d.semilla > 0 && d.semilla <= 1_000_001 ? d.semilla : 0;
@@ -409,7 +419,9 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
 
     try {
       // Evita que otra web abierta en el navegador hable con los bots (DNS rebinding).
-      if (!LOCAL.test(req.headers.host ?? '')) return json(403, { error: 'Solo acceso local.' });
+      // Un dominio propio solo se admite si se configura; delante tiene que ir quien pida la contraseña.
+      const host = req.headers.host ?? '';
+      if (!LOCAL.test(host) && !(dominio && host === dominio)) return json(403, { error: 'Solo acceso local.' });
       const ruta = new URL(req.url, 'http://localhost').pathname;
       if (ruta.startsWith('/api/')) {
         const resultado = await api(req, ruta, vivo);

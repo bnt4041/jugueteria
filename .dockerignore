@@ -1,0 +1,6 @@
+# Los bots y sus recuerdos no entran nunca en una imagen.
+datos/
+.git/
+.claude/
+.env
+node_modules/

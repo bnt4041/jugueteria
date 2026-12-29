@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { crearApp } from '../server/app.js';
 import { crearCerebro } from '../server/cerebro/index.js';
 import { color, inventario, mirarEntorno, montarEntorno } from '../server/entorno.js';
+import { pideMirar } from '../server/conocidos.js';
 import * as s from '../web/simulador.js';
 
 const cuerpo = { camara: true, ruedas: true };
@@ -74,4 +75,49 @@ test('hablando en el Aula contesta por lo que ve y manda el movimiento', async (
   ficha = await decir('busca la caja amarilla');
   assert.equal(ficha.charla.at(-1).accion, 'ir_punto');
   assert.ok(Number.isFinite(ficha.charla.at(-1).punto.x));
+});
+
+test('cuenta aunque se lo pidan de otra forma, repasa si duda y se da una vuelta', async (t) => {
+  const datos = await mkdtemp(join(tmpdir(), 'jugueteria-'));
+  const app = crearApp({ datos, cerebro: crearCerebro() });
+  await new Promise((ok) => app.listen(0, '127.0.0.1', ok));
+  t.after(async () => {
+    app.close();
+    await rm(datos, { recursive: true, force: true });
+  });
+  const enviar = async (ruta, cosas) => (await fetch(`http://127.0.0.1:${app.address().port}/api/${ruta}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cosas) })).json();
+  const { id } = await enviar('bots', { nombre: 'Pipo' });
+  const decir = async (texto) => (await enviar(`bots/${id}/hablar`, { texto, escenario: 'rampa' })).charla.at(-1);
+
+  assert.equal((await decir('cuenta de nuevo los cilindros')).texto, 'Cuento 2 cilindros: uno naranja y uno rojo.');
+  assert.equal((await decir('seguro? revisa')).texto, 'Lo he vuelto a mirar. Cuento 2 cilindros: uno naranja y uno rojo.');
+  // El color teja vale por naranja y por rojo.
+  assert.equal((await decir('cuenta cuantos objetos naranjas hay')).texto, 'Cuento 2 cilindros naranjas.');
+  assert.equal((await decir('cuántos rojos hay')).texto, 'Solo uno: veo un cilindro rojo.');
+  const vuelta = await decir('muevete por todo el espacio y revisa de nuevo cuantos objetos naranjas hay');
+  assert.deepEqual([vuelta.texto, vuelta.accion], ['¡Voy a dar una vuelta! Cuento 2 cilindros naranjas.', 'pasear']);
+  const paseo = await decir('recorre el cuarto');
+  assert.deepEqual([paseo.texto, paseo.accion], ['¡Voy a dar una vuelta!', 'pasear']);
+  assert.ok(!(await decir('cuéntame cosas')).texto.startsWith('Veo'));
+});
+
+test('no se inventa cuántos dedos le enseñan', async (t) => {
+  const datos = await mkdtemp(join(tmpdir(), 'jugueteria-'));
+  const app = crearApp({ datos, cerebro: crearCerebro() });
+  await new Promise((ok) => app.listen(0, '127.0.0.1', ok));
+  t.after(async () => {
+    app.close();
+    await rm(datos, { recursive: true, force: true });
+  });
+  const enviar = async (ruta, cosas) => (await fetch(`http://127.0.0.1:${app.address().port}/api/${ruta}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cosas) })).json();
+  const { id } = await enviar('bots', { nombre: 'Pipo' });
+  // Con foto, como en la videollamada: no llega a mirarla porque no sabría qué contestar.
+  const decir = async (texto) => (await enviar(`bots/${id}/hablar`, { texto, foto: 'AAAA' })).charla.at(-1).texto;
+
+  for (const dicho of ['¿Cuántos dedos hay en la pantalla?', 'Seguro, mirarlo bien.', 'y no ve dos dedos', 'cuántos dedos tengo']) {
+    assert.match(await decir(dicho), /no sé contar dedos/, dicho);
+  }
+  assert.doesNotMatch(await decir('me duele un dedo'), /contar dedos/);
+  assert.ok(pideMirar('hay dos que ves en tu cámara cuántos de dos hay'));
+  assert.ok(pideMirar('cuántos gatos hay en la pantalla'));
 });

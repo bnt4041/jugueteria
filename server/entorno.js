@@ -29,19 +29,31 @@ const COLORES = {
   gris: /\b(gris|grises)\b/, blanco: /\bblanc[oa]s?\b/, negro: /\bnegr[oa]s?\b/,
 };
 
-/** El nombre del color de un «#rrggbb», por su tono. */
-export function color(hex) {
+function medir(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const max = Math.max(r, g, b), d = max - Math.min(r, g, b), luz = max - d / 2;
   const viveza = d ? d / (1 - Math.abs(2 * luz - 1)) : 0;
+  const tono = d ? (60 * (max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4) + 360) % 360 : 0;
+  return { tono, viveza, luz };
+}
+
+/** El nombre del color de un «#rrggbb», por su tono. */
+export function color(hex) {
+  const { tono, viveza, luz } = medir(hex);
   if (viveza < 0.15) return luz > 0.8 ? 'blanco' : luz < 0.2 ? 'negro' : 'gris';
-  const tono = (60 * (max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4) + 360) % 360;
   if (tono < 18 || tono >= 345) return 'rojo';
   if (tono < 36) return viveza < 0.6 && luz < 0.6 ? 'marron' : 'naranja';
   if (tono < 65) return 'amarillo';
   if (tono < 190) return 'verde';
   if (tono < 248) return 'azul';
   return tono < 295 ? 'morado' : 'rosa';
+}
+
+/** Un color teja está a medias: vale pedirlo por rojo o por naranja. El primero es como lo llama él. */
+function colores(hex) {
+  const suyo = color(hex), { tono } = medir(hex);
+  const teja = tono >= 10 && tono < 22 && (suyo === 'rojo' || suyo === 'naranja');
+  return teja ? [suyo, suyo === 'rojo' ? 'naranja' : 'rojo'] : [suyo];
 }
 
 /** «roja», «marrones», «azul»: el color concordado. */
@@ -54,12 +66,13 @@ function concordar(nombre, g, varios) {
 export function inventario(mundo) {
   const cosas = [];
   const muebles = new Map();
+  const de = (hex) => ({ color: color(hex), colores: colores(hex) });
   for (const c of mundo.cosas) {
     if (c.es) muebles.set(c.es, [...(muebles.get(c.es) ?? []), c]);
-    else cosas.push({ que: c.tipo === 'caja' ? 'caja' : mundo.escenario === 'eslalon' ? 'cono' : 'cilindro', color: color(c.color), piezas: [c] });
+    else cosas.push({ que: c.tipo === 'caja' ? 'caja' : mundo.escenario === 'eslalon' ? 'cono' : 'cilindro', ...de(c.color), piezas: [c] });
   }
-  for (const [que, piezas] of muebles) cosas.push({ que, color: color(piezas[0].color), piezas });
-  for (const p of mundo.pelotas) cosas.push({ que: 'pelota', color: color(p.color), piezas: [{ tipo: 'bote', ...p }] });
+  for (const [que, piezas] of muebles) cosas.push({ que, ...de(piezas[0].color), piezas });
+  for (const p of mundo.pelotas) cosas.push({ que: 'pelota', ...de(p.color), piezas: [{ tipo: 'bote', ...p }] });
   for (const a of mundo.adornos) if (a.tipo === 'alfombra') cosas.push({ que: 'alfombra', piezas: [] });
   for (const que of Object.keys(mundo.sitios)) cosas.push({ que, piezas: [] });
   return cosas;
@@ -79,7 +92,8 @@ function contar(cosas, sinNombre = false) {
   return [...grupos.values()].map(({ que, color: tono, n }) => {
     const { g, uno, varios } = NOMBRES[que];
     if (!tono) return `${g === 'f' ? 'la' : 'el'} ${uno}`;
-    return `${n === 1 ? un(g) : n} ${sinNombre ? '' : `${n === 1 ? uno : varios} `}${concordar(tono, g, n > 1)}`;
+    // Sin el nombre detrás es «uno rojo», no «un rojo».
+    return `${n !== 1 ? n : sinNombre && g === 'm' ? 'uno' : un(g)} ${sinNombre ? '' : `${n === 1 ? uno : varios} `}${concordar(tono, g, n > 1)}`;
   });
 }
 
@@ -117,6 +131,12 @@ export function junto(mundo, piezas, desde) {
 // Le mandan a algo solo si la cosa va pegada al verbo. «Ponte debajo de la mesa» es un sitio que hay que enseñarle.
 const IR = '\\b(busca|buscame|encuentra|localiza|ve|vete|ven|acercate|ponte|muevete|dirigete)\\s+((a|al|hacia|hasta|junto|cerca|de|el|la|los|las|un|una|me|ese|esa)\\s+)*';
 const CONTAR = /\bcuant[oa]s\b/;
+/** «Cuenta los cilindros», sin «cuántos». «Cuéntame cosas» no es contar. */
+const CUENTA_LOS = '\\b(cuenta|contar) ((de nuevo|otra vez|bien) )?(los|las|cuant[oa]s) ';
+/** Sobre lo último que ha contado: «¿seguro? revisa». */
+const REPASAR = /^(\w+ )??(seguro|segura|estas segur[oa]|revisa(lo)?|comprueba(lo)?|repasa(lo)?|mira(r|lo|rlo)? bien|cuenta (otra vez|de nuevo)|vuelve a contar(lo|los)?)( (revisa|otra vez|de nuevo|bien|por favor|mira(r|lo|rlo)? bien))*$/;
+
+export const pideRepasar = (frase) => REPASAR.test(plano(frase).replace(/[^a-z0-9]+/g, ' ').trim());
 // Hasta el final de la frase: «¿qué hay de nuevo?» no pregunta por el cuarto.
 const LISTAR = /\b(que (cosas |objetos )?(hay|ves)( (aqui|ahi|alli|alrededor|delante|en (el|este|tu) (cuarto|escenario|sitio)))?$|describe (el|este|tu) (cuarto|escenario|sitio)\b)/;
 const HABLA_DE_AQUI = /\b(cuarto|habitacion|escenario|sitio|aqui|alrededor)\b/;
@@ -130,9 +150,18 @@ export function montarEntorno({ escenario = 'casa', semilla = 0 } = {}) {
  * Lo que contesta si le preguntan por lo que hay o le mandan a algo que no es un sitio enseñado.
  * Devuelve `{ fija }` si ya está contestado, `{ nota }` si conviene que el modelo sepa lo que hay, o nada.
  */
-export function mirarEntorno({ dicho, escenario = 'casa', semilla = 0, en, cuerpo, pedido }) {
-  const t = plano(dicho).replace(/[^a-z0-9]+/g, ' ').trim();
-  const que = Object.keys(NOMBRES).find((k) => NOMBRES[k].oido.test(t));
+export function mirarEntorno({ dicho, escenario = 'casa', semilla = 0, en, cuerpo, pedido, antes = [] }) {
+  const limpiar = (frase) => plano(frase).replace(/[^a-z0-9]+/g, ' ').trim();
+  const t = limpiar(dicho);
+  // Repasar es volver a contestar lo último que le preguntaron, si era sobre lo que hay.
+  if (REPASAR.test(t)) {
+    const previo = antes.find((frase) => !REPASAR.test(limpiar(frase)));
+    const otra = previo && mirarEntorno({ dicho: previo, escenario, semilla, en, cuerpo }).fija;
+    return otra && otra.accion === 'ninguna' ? { fija: { ...otra, texto: `Lo he vuelto a mirar. ${otra.texto}` } } : {};
+  }
+  const tono = Object.keys(COLORES).find((c) => COLORES[c].test(t));
+  // «¿Cuántos naranjas hay?» no nombra nada: son cosas.
+  const que = Object.keys(NOMBRES).find((k) => NOMBRES[k].oido.test(t)) ?? (tono && CONTAR.test(t) ? 'cosa' : undefined);
   const lista = LISTAR.test(t);
   if (!que && !lista && !HABLA_DE_AQUI.test(t)) return {};
 
@@ -140,22 +169,23 @@ export function mirarEntorno({ dicho, escenario = 'casa', semilla = 0, en, cuerp
   const todo = inventario(mundo);
   const donde = ESCENARIOS[escenario].nombre;
   const nota = `Estás en «${donde}», un sitio de pruebas. A tu alrededor hay: ${enumerar(contar(todo))}.`;
-  const tono = Object.keys(COLORES).find((c) => COLORES[c].test(t));
 
-  const cuenta = que && CONTAR.test(t) && /\b(hay|ves|cuenta)\b/.test(t);
+  const cuenta = que && ((CONTAR.test(t) && /\b(hay|ves|cuenta)\b/.test(t)) || new RegExp(CUENTA_LOS + NOMBRES[que].oido.source).test(t));
   // Preguntado de entrada: «en mi casa hay una mesa» no es una pregunta sobre esto.
   const esta = que && new RegExp(`^(\\w+ )?(hay|ves) (algun[oa]?s? |un[oa]?s? |el |la )?${NOMBRES[que].oido.source}`).test(t);
   const deColor = que && que !== 'cosa' && /\bde que color\b/.test(t);
   const ir = que && que !== 'cosa' && !pedido && new RegExp(IR + NOMBRES[que].oido.source).test(t);
   if (!cuenta && !esta && !deColor && !ir && !lista) return cuerpo.camara ? { nota } : {};
 
-  const fija = (texto, extra) => ({ fija: { texto, emocion: 'curioso', accion: 'ninguna', ...extra } });
+  // Si además le mandan moverse, lo anuncia; el movimiento lo pone quien llama.
+  const paseo = pedido === 'pasear' ? '¡Voy a dar una vuelta! ' : '';
+  const fija = (texto, extra) => ({ fija: { texto: paseo + texto, emocion: 'curioso', accion: 'ninguna', ...extra } });
   if (!cuerpo.camara) return fija('No tengo cámara, así que no veo lo que hay.');
   if (!que || (lista && !cuenta && !ir)) return fija(`Veo ${enumerar(contar(todo))}.`);
 
   const { g, uno, varios } = NOMBRES[que];
   const deEse = todo.filter((c) => esUn(c, que));
-  const hallados = tono ? deEse.filter((c) => c.color === tono) : deEse;
+  const hallados = tono ? deEse.filter((c) => c.colores?.includes(tono)).map((c) => ({ ...c, color: tono })) : deEse;
   const ningun = `${g === 'f' ? 'ninguna' : 'ningún'} ${uno}${tono ? ` ${concordar(tono, g)}` : ''}`;
   if (!deEse.length) return fija(`Aquí no veo ${ningun}.`);
 

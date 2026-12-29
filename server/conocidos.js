@@ -72,7 +72,14 @@ export function pideMirar(frase) {
   const t = plano(frase).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   return /\b(que ves|que estas viendo|quien soy|quien es|quien esta|me conoces|me reconoces|me ves|sabes quien|sabes que es|que tengo|reconoces|de que color)\b/.test(t)
     || /\b(que|quien|como|cual|cuantos)\b.*\b(esto|eso|este|esta|ese|esa|aqui)\b/.test(t)
+    || /\b(que|quien|cuantos|cuantas|ves|hay|mira)\b.*\ben (la|tu) (camara|pantalla)\b/.test(t)
     || /^(mira|fijate)( (esto|bien|aqui))?$/.test(t);
+}
+
+/** «¿Cuántos dedos hay?»: no hay nada que sepa contarlos, y el modelo se lo inventa. */
+export function pideDedos(frase) {
+  const t = plano(frase);
+  return /\bdedos?\b/.test(t) && /\b(cuantos|cuantas|ves|ve|veo|mira|hay|ensenando|levant\w*)\b/.test(t);
 }
 
 const ENTRADA = String.raw`^(?:(?:mira|oye|vale|hola)[,!.]?\s+)?`;

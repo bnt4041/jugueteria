@@ -1,0 +1,7 @@
+# HTTPS y contraseña delante del portal. Solo se usa con el perfil «web» (ver DEPLOY.md).
+{$JUGUETERIA_DOMINIO} {
+	basic_auth {
+		{$JUGUETERIA_USUARIO} {$JUGUETERIA_CLAVE_HASH}
+	}
+	reverse_proxy {$JUGUETERIA_PORTAL:portal:4600}
+}
