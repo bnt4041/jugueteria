@@ -119,7 +119,7 @@ async function turno(nombre, datos, fase = 'está pensando') {
   const ultimoCambio = bot.cambios.at(-1)?.id;
   const bien = await hacer(async () => {
     let ficha;
-    const donde = nombre === 'hablar' ? { escenario: aula.escenario() } : {};
+    const donde = nombre === 'hablar' ? aula.donde() : {};
     await aTrozos(`bots/${bot.id}/${nombre}`, { ...datos, ...donde, voz: conVoz }, (llega) => {
       if (llega.error) throw new Error(llega.error);
       if (llega.fin) {

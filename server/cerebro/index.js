@@ -1,5 +1,6 @@
 // Elige cerebro y filtra lo que sale: sea cual sea, solo puede usar valores permitidos.
 import { EMOCIONES, RASGOS } from '../caracter.js';
+import { seLee } from '../frases.js';
 import { aprendizajeEvidente, responderBasico } from './basico.js';
 
 export function limpiar(salida, acciones) {
@@ -68,6 +69,8 @@ export function crearCerebro({ ollama } = {}) {
       if (modelo) {
         try {
           const salida = limpiar(await ollama.responder(contexto, modelo), contexto.acciones);
+          // A veces solo suelta «...». Si no es porque le han cortado, que lo diga con palabras.
+          if (!contexto.senal?.aborted && !seLee(salida.texto)) salida.texto = 'No sé qué decir.';
           if (contexto.entrada.tipo === 'charla') {
             salida.aprendizaje ??= aprendizajeEvidente(contexto.entrada.texto);
           }

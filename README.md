@@ -54,6 +54,10 @@ rampa y sorpresa. Todo se calcula en el navegador, sin instalar nada.
   «Empujón» comprueba que aguanta: uno lo tambalea, dos seguidos lo pueden tumbar.
 - **Hablar:** «ve a la ventana» o «ve a la pelota» lo mueven de verdad por el cuarto, y con «juega con
   la pelota» va a darle tres toques (en cuartos revueltos a veces se queda en uno o dos).
+- **Lo que hay alrededor:** sabe lo que hay en el escenario donde está. «¿Qué ves?», «¿cuántos cilindros
+  hay?», «¿hay algún sofá?», «¿de qué color es el sofá?», y «busca la caja amarilla» o «ve a la mesa» le
+  llevan hasta allí. Lo contesta el código, no el modelo, y necesita la cámara (y ruedas para ir). En los
+  cuartos importados solo hay cajas y cilindros, sin nombre de mueble.
 - **Enseñarle órdenes:** «Enseñar movimiento», bajo cualquier respuesta. Lo llevas al sitio o eliges una
   acción y lo recuerda para esa frase y otras que digan lo mismo. Si le piden ir a un sitio que no
   conoce, lo dice. Se enseña en el escenario en el que estés y cada sitio es de ese escenario; la puerta,

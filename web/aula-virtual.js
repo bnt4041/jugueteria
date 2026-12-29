@@ -402,7 +402,7 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
   if (!escena) {
     $('#practica').replaceChildren(Object.assign(document.createElement('p'), { textContent: 'Este navegador no puede mostrar 3D (WebGL 2).' }));
     $('#entrenar').hidden = true;
-    return { mostrar() {}, ocultar() {}, hacer() {}, ensenar() {}, sumar() {}, escenario: () => 'casa' };
+    return { mostrar() {}, ocultar() {}, hacer() {}, ensenar() {}, sumar() {}, donde: () => ({ escenario: 'casa' }) };
   }
   const api = {
     sumar: (plano) => sumar(plano),
@@ -420,8 +420,8 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
       if (!visible) { visible = true; antes = performance.now(); requestAnimationFrame(tic); }
     },
     ocultar() { completo(false); visible = false; pulsadas.clear(); },
-    /** Dónde está ahora: va con lo que se le dice. */
-    escenario: () => escenario,
+    /** Dónde está ahora y cómo está montado: va con lo que se le dice. */
+    donde: () => ({ escenario, semilla, ...(sim && { en: { x: sim.x, y: sim.y } }) }),
     /** Lo que el bot ha decidido hacer al hablar con él. Nunca le cambia de escenario. */
     hacer(accion, punto) {
       if (taller || propuesta || !bot?.cuerpo.ruedas || accion === 'ninguna') return;

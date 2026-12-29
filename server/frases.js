@@ -1,6 +1,9 @@
 // Corta en frases un texto que llega poco a poco, para decir cada una sin esperar al resto.
 const FIN = /[.!?…]+["»”)]?(?=\s)/g;
 
+/** Si hay algo que decir en voz alta: al menos una letra o un número. */
+export const seLee = (texto) => /[\p{L}\p{N}]/u.test(texto);
+
 export function porFrases(emitir, maximo = 600) {
   let dado = ''; // lo que ya se ha emitido
 

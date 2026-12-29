@@ -51,12 +51,13 @@ const bote = (x, y, r, alto, color, extra) => ({ tipo: 'bote', x, y, r, alto, co
 const PLANOS = {
   casa: () => ({
     ancho: 3.4, fondo: 2.8,
+    // `es`: lo que es cada pieza, para que sepa nombrarla. Las que comparten nombre son un solo mueble.
     cosas: [
-      caja(-0.55, -1.08, 1.1, 0.42, 0.3, '#7fa8c9'), caja(-0.55, -1.32, 1.1, 0.1, 0.52, '#6b95b8'),
-      ...[[0.35, 0.3], [0.35, 0.8], [1, 0.3], [1, 0.8]].map(([x, y]) => bote(x, y, 0.03, 0.42, '#a9794f')),
-      bote(1.42, -1.12, 0.13, 0.24, '#c96f4a'),
-      caja(-1.5, 0.95, 0.3, 0.7, 0.62, '#b98d62'),
-      caja(0.55, -0.45, 0.16, 0.16, 0.16, '#e2a93b', { giro: 0.5 }),
+      caja(-0.55, -1.08, 1.1, 0.42, 0.3, '#7fa8c9', { es: 'sofa' }), caja(-0.55, -1.32, 1.1, 0.1, 0.52, '#6b95b8', { es: 'sofa' }),
+      ...[[0.35, 0.3], [0.35, 0.8], [1, 0.3], [1, 0.8]].map(([x, y]) => bote(x, y, 0.03, 0.42, '#a9794f', { es: 'mesa' })),
+      bote(1.42, -1.12, 0.13, 0.24, '#c96f4a', { es: 'maceta' }),
+      caja(-1.5, 0.95, 0.3, 0.7, 0.62, '#b98d62', { es: 'armario' }),
+      caja(0.55, -0.45, 0.16, 0.16, 0.16, '#e2a93b', { giro: 0.5, es: 'cubo' }),
     ],
     adornos: [
       { tipo: 'caja', x: 0.675, y: 0.55, z: 0.42, ancho: 0.8, fondo: 0.66, alto: 0.03, color: '#bd8a5c' },

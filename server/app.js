@@ -8,9 +8,10 @@ import { confirma, propuesta } from './interpretar.js';
 import { buscar } from './biblioteca.js';
 import { crearInternet, temaBuscado } from './internet.js';
 import { crearVoz, SinVoz } from './voz.js';
-import { porFrases } from './frases.js';
+import { porFrases, seLee } from './frases.js';
 import { ESCENARIOS } from '../web/simulador.js';
 import { cargarEscenarios, guardarEscenario, importados } from './escenarios.js';
+import { mirarEntorno } from './entorno.js';
 import { accionesPosibles, COMPONENTES, contarPractica, loQuePiden, percibir, pideMoverse, SUCESOS } from './cuerpo.js';
 import { buscarOrden, pideUnSitio, SOLO_CUARTO, valeEn } from './ordenes.js';
 import { aprender, loQueEnsenan, olvidarVisto, pideMirar, reconocer, senalar } from './conocidos.js';
@@ -71,8 +72,8 @@ function enVivo(res, voz) {
     // Se sintetiza mientras el modelo sigue escribiendo, pero de una en una y en orden.
     frase(frase, hablante, senal) {
       cola = cola.then(async () => {
-        // Si ya le han cortado, ni se molesta en ponerle voz.
-        if (hablante === undefined || senal?.aborted) return escribir({ frase });
+        // Si ya le han cortado, ni se molesta en ponerle voz. Y un «...» no suena: Piper falla con él.
+        if (hablante === undefined || senal?.aborted || !seLee(frase)) return escribir({ frase });
         try {
           escribir({ frase, audio: (await voz.decir(frase, hablante)).toString('base64') });
         } catch (error) {
@@ -99,7 +100,7 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
   const contestando = new Map();
 
   /** Un turno completo: lo que entra, lo que contesta el bot y lo que cree haber aprendido. */
-  async function turno(ficha, entrada, origen, { conVoz, vivo, escenario = 'casa' } = {}) {
+  async function turno(ficha, entrada, origen, { conVoz, vivo, escenario = 'casa', semilla = 0, en } = {}) {
     const puedeMoverse = (entrada.tipo === 'suceso' && entrada.suceso !== 'practica') || pideMoverse(entrada.texto);
     const conRuedas = entrada.tipo === 'charla' && ficha.cuerpo.ruedas;
     // Lo que le han enseñado manda sobre todo lo demás.
@@ -125,6 +126,8 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     const pedido = conRuedas && libre && !enOtroSitio ? loQuePiden(entrada.texto) : null;
     // Lo que quiere hacer pero no existe donde está: lo dice, en vez de irse a otro escenario.
     const falta = SOLO_CUARTO[escenario === 'casa' ? null : enOtroSitio?.accion ?? pedido];
+    // Preguntar por lo que hay en el escenario o mandarle a algo que se ve.
+    const alrededor = entrada.tipo === 'charla' && libre ? mirarEntorno({ dicho: entrada.texto, escenario, semilla, en, cuerpo: ficha.cuerpo, pedido }) : {};
     // Sin pasar por el modelo: lo aprendido se hace tal cual, y lo que no sabe lo dice en vez de inventar.
     let fija = null;
     if (aprendida) {
@@ -137,7 +140,9 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     } else if (enOtroSitio) {
       const donde = ESCENARIOS[enOtroSitio.escenario ?? 'casa'].nombre;
       fija = { texto: `Ese sitio lo aprendí en «${donde}», aquí no sé cuál es. ¿Me enseñas?`, emocion: 'curioso', accion: 'ninguna', porAprender: true };
-    } else if (conRuedas && libre && !pedido && pideUnSitio(entrada.texto) && !temaBuscado(entrada.texto)) {
+    } else if (alrededor.fija) {
+      fija = alrededor.fija;
+    } else if(conRuedas && libre && !pedido && pideUnSitio(entrada.texto) && !temaBuscado(entrada.texto)) {
       fija = { texto: 'Todavía no sé ir ahí. ¿Me enseñas?', emocion: 'curioso', accion: 'ninguna', porAprender: true };
     }
     // Preguntar por lo que se ve sin enseñarle nada: que no se lo invente.
@@ -172,13 +177,13 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
     const frases = vivo && porFrases((frase) => vivo.frase(frase, hablante, corte.signal));
     const anterior = ficha.charla.findLast((m) => m.quien === 'bot' && !m.vista);
     const r = fija ? { ...fija, rasgo: 'curiosidad', cerebro: 'ordenes' }
-      : await cerebro.responder({ ficha, entrada, acciones, consulta, nota, alTexto: frases?.avanzar, senal: corte.signal });
+      : await cerebro.responder({ ficha, entrada, acciones, consulta, nota, entorno: alrededor.nota, alTexto: frases?.avanzar, senal: corte.signal });
     frases?.terminar(r.texto);
     if (pedido) r.accion = pedido;
     const fuentes = [...new Set(consulta.map((x) => x.titulo))];
     c.anotar(ficha, { quien: entrada.tipo === 'suceso' ? 'mundo' : 'persona', texto: entrada.texto, origen });
     const respuesta = c.anotar(ficha, {
-      quien: 'bot', texto: r.texto, emocion: r.emocion, accion: r.accion, punto: aprendida?.punto, porAprender: r.porAprender, rasgo: r.rasgo, vista: r.vista,
+      quien: 'bot', texto: r.texto, emocion: r.emocion, accion: r.accion, punto: aprendida?.punto ?? r.punto, porAprender: r.porAprender, rasgo: r.rasgo, vista: r.vista,
       sinVoz: !ficha.cuerpo.altavoz, aviso: r.aviso ?? sinRed, fuentes, origen,
     });
     // Lo que no es una frase conocida lo interpreta el modelo, ya contestado para no retrasarle. No aplica nada: pregunta.
@@ -300,7 +305,10 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
       // Con la cámara encendida, solo mira si lo que le dicen va de lo que hay delante.
       if (d.foto && (pideMirar(dicho) || loQueEnsenan(dicho))) return mirar(ficha, d, vivo);
       const escenario = Object.hasOwn(ESCENARIOS, d.escenario) ? d.escenario : 'casa';
-      return turno(ficha, { tipo: 'charla', texto: dicho }, 'vivido', { conVoz: d.voz, vivo, escenario });
+      // Cómo está montado y dónde está él, para que hable de lo mismo que se ve en pantalla.
+      const semilla = Number.isInteger(d.semilla) && d.semilla > 0 && d.semilla <= 1_000_001 ? d.semilla : 0;
+      const en = Number.isFinite(d.en?.x) && Number.isFinite(d.en?.y) ? { x: d.en.x, y: d.en.y } : undefined;
+      return turno(ficha, { tipo: 'charla', texto: dicho }, 'vivido', { conVoz: d.voz, vivo, escenario, semilla, en });
     },
     suceso: async (ficha, d, vivo) => {
       if (!Object.hasOwn(SUCESOS, d.suceso)) throw new c.Invalido('Suceso desconocido.');

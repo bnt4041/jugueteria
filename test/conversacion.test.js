@@ -201,6 +201,32 @@ test('lo que interpreta el modelo se pregunta antes, y acertar o fallar le queda
   assert.equal(ficha.interpretaciones.length, 3);
 });
 
+test('si el modelo solo suelta «...», lo dice con palabras y la voz no falla', async (t) => {
+  const datos = await mkdtemp(join(tmpdir(), 'jugueteria-'));
+  const leido = [];
+  const voz = { decir: async (frase) => (leido.push(frase), Buffer.from('audio')) };
+  const pedir = async (url, opciones) => {
+    if (url.endsWith('/api/tags')) return Response.json({ models: [{ name: 'modelo:prueba' }] });
+    const content = JSON.stringify({ texto: '...', emocion: 'timido', accion: 'ninguna', rasgo: 'timidez', aprendizaje: '', cambio: 'ninguno' });
+    if (!JSON.parse(opciones.body).stream) return Response.json({ message: { content } });
+    return new Response(`${JSON.stringify({ message: { content } })}\n`);
+  };
+  const app = crearApp({ datos, voz, cerebro: crearCerebro({ ollama: crearOllama({ pedir }) }) });
+  await new Promise((ok) => app.listen(0, '127.0.0.1', ok));
+  t.after(async () => {
+    app.close();
+    await rm(datos, { recursive: true, force: true });
+  });
+  const enviar = (ruta, cuerpo, cabeceras) => fetch(`http://127.0.0.1:${app.address().port}/api/${ruta}`, { method: 'POST', headers: { 'content-type': 'application/json', ...cabeceras }, body: JSON.stringify(cuerpo) });
+  const { id } = await (await enviar('bots', { nombre: 'Pipo' })).json();
+
+  const r = await enviar(`bots/${id}/hablar`, { texto: 'cuenta los cilindros', voz: true }, { accept: 'application/x-ndjson' });
+  const partes = (await r.text()).trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(partes.at(-1).fin.charla.at(-1).texto, 'No sé qué decir.');
+  assert.deepEqual(leido, ['No sé qué decir.'], 'a la voz no le llega nada que no suene');
+  assert.ok(partes.every((p) => !p.aviso && !p.error));
+});
+
 test('un sí o un no sueltos, y la regla con las palabras de la persona', () => {
   assert.deepEqual(['sí', 'Vale, Pipo', 'claro que no', 'no gracias', 'sí pero cuéntame'].map((x) => confirma(x, 'Pipo')), ['si', 'si', null, 'no', null]);
   assert.equal(propuesta({ cambio: 'regla' }, 'No me llames jefe.').ajuste.texto, 'Te pidieron: «No me llames jefe»');
