@@ -109,7 +109,7 @@ tar czf ~/jugueteria-$(date +%F).tgz datos             # copia de seguridad de l
 
 | Síntoma | Qué mirar |
 | --- | --- |
-| El portal se reinicia y el registro dice `EACCES` | Falta el `chown` de `datos/` |
+| Al crear un bot: «Algo ha fallado en el servidor», y el registro dice `EACCES` | Falta el `chown` de `datos/` |
 | «No puedo hablar ahora» o «escuchar» | `docker compose logs boca` / `oido` |
 | Contesta con el cerebro básico | Falta el `ollama pull`, o `docker compose logs ollama` |
 | «Solo acceso local» | `JUGUETERIA_DOMINIO` no coincide con la dirección que usas |
