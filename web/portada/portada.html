@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>La Juguetería de Pirueta: robots mascota a medida</title>
+  <meta name="description" content="Robots mascota a medida: para acompañar, animar, estudiar o jugar. Con un diseño nuevo, con uno que ya existe o dentro de tu juguete de siempre.">
+  <meta name="theme-color" content="#ffffff">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="La Juguetería de Pirueta: robots mascota a medida">
+  <meta property="og:description" content="No hay molde. Hay taller.">
+  <meta property="og:image" content="https://jugueteria.pirueta.online/portada/compartir.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/portada/cartel.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/portada/portada.css">
+</head>
+<body>
+
+<!-- Tester, una sola vez. Cada copia cambia de tintas y de gesto con variables CSS. -->
+<svg width="0" height="0" class="moldes" aria-hidden="true">
+  <defs>
+    <pattern id="puntos" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="5.5" cy="5.5" r="2.7" class="t-linea"/></pattern>
+    <clipPath id="ojo-i"><circle cx="143" cy="150" r="43"/></clipPath>
+    <clipPath id="ojo-d"><circle cx="257" cy="150" r="43"/></clipPath>
+
+    <symbol id="tester" viewBox="0 0 400 440" overflow="visible">
+      <!-- Plancha de color -->
+      <g class="color">
+        <rect class="t-cuerpo" x="92" y="246" width="216" height="140" rx="28"/>
+        <path class="t-pieza trazo" d="M122 306 Q200 384 278 306" stroke-width="30"/>
+        <g class="cabeza">
+          <rect class="t-pieza oreja-i" x="34" y="112" width="42" height="118" rx="21"/>
+          <rect class="t-pieza oreja-d" x="324" y="112" width="42" height="118" rx="21"/>
+          <path class="t-pieza trazo" d="M200 72V34" stroke-width="13"/>
+          <circle class="t-pieza" cx="200" cy="24" r="19"/>
+          <rect class="t-cabeza" x="74" y="70" width="252" height="160" rx="38"/>
+          <circle class="moflete" cx="104" cy="206" r="16"/>
+          <circle class="moflete" cx="296" cy="206" r="16"/>
+        </g>
+      </g>
+      <!-- Plancha de trama: las sombras -->
+      <g class="sombra">
+        <path d="M262 246h18a28 28 0 0 1 28 28v84a28 28 0 0 1-28 28H176q86-30 86-140z" fill="url(#puntos)"/>
+        <g class="cabeza"><path d="M296 70a38 38 0 0 1 30 38v84a38 38 0 0 1-38 38H150q146-18 146-160z" fill="url(#puntos)"/></g>
+      </g>
+      <g class="color"><g class="cabeza"><circle class="t-papel" cx="143" cy="150" r="48"/><circle class="t-papel" cx="257" cy="150" r="48"/></g></g>
+      <!-- Plancha de línea -->
+      <g class="linea">
+        <rect class="t-linea" x="36" y="284" width="62" height="136" rx="20"/>
+        <rect class="t-linea" x="302" y="284" width="62" height="136" rx="20"/>
+        <path class="surco" d="M46 312h22M66 334h22M46 356h22M66 378h22M46 400h22M332 312h22M312 334h22M332 356h22M312 378h22M332 400h22"/>
+        <path class="t-linea" d="M150 230h100l10 18H140z"/>
+        <rect x="92" y="246" width="216" height="140" rx="28"/>
+        <path d="M122 291 Q200 369 278 291 a15 15 0 0 1 0 30 Q200 399 122 321 a15 15 0 0 1 0 -30z"/>
+        <g class="cabeza">
+          <rect class="oreja-i" x="34" y="112" width="42" height="118" rx="21"/>
+          <rect class="oreja-d" x="324" y="112" width="42" height="118" rx="21"/>
+          <path d="M193 70V42M207 70V42"/>
+          <circle cx="200" cy="24" r="19"/>
+          <rect x="74" y="70" width="252" height="160" rx="38"/>
+          <circle class="t-linea" cx="200" cy="209" r="8"/>
+          <g clip-path="url(#ojo-i)"><g class="pupila"><ellipse class="t-linea" cx="143" cy="152" rx="17" ry="25"/><circle class="brillo" cx="150" cy="141" r="7"/></g><path class="parpado" d="M90 20h106v86q-53 12-106 0z"/></g>
+          <g clip-path="url(#ojo-d)"><g class="pupila"><ellipse class="t-linea" cx="257" cy="152" rx="17" ry="25"/><circle class="brillo" cx="264" cy="141" r="7"/></g><path class="parpado" d="M204 20h106v86q-53 12-106 0z"/></g>
+          <circle class="gafa" cx="143" cy="150" r="48"/>
+          <circle class="gafa" cx="257" cy="150" r="48"/>
+          <path class="gafa" d="M191 146q9-7 18 0"/>
+          <path class="ceja ceja-i" d="M106 98q37-18 74 0"/>
+          <path class="ceja ceja-d" d="M220 98q37-18 74 0"/>
+        </g>
+      </g>
+    </symbol>
+
+    <!-- Un peluche cualquiera, con las gafas de Tester puestas. -->
+    <symbol id="oso" viewBox="0 0 300 340" overflow="visible">
+      <g class="color">
+        <circle class="t-cuerpo" cx="66" cy="62" r="40"/><circle class="t-cuerpo" cx="234" cy="62" r="40"/>
+        <path class="t-cuerpo" d="M150 176c78 0 106 60 106 164H44c0-104 28-164 106-164z"/>
+        <circle class="t-cuerpo" cx="150" cy="116" r="100"/>
+        <ellipse class="t-papel" cx="150" cy="166" rx="42" ry="32"/>
+      </g>
+      <path class="sombra" d="M206 34a100 100 0 0 1-70 181q100-40 70-181z" fill="url(#puntos)"/>
+      <circle class="t-papel" cx="108" cy="112" r="36"/><circle class="t-papel" cx="192" cy="112" r="36"/>
+      <g class="linea">
+        <path d="M36 88a40 40 0 1 1 57-46M264 88a40 40 0 1 0-57-46"/>
+        <circle cx="150" cy="116" r="100"/>
+        <path d="M76 194c-24 32-32 80-32 146M224 194c24 32 32 80 32 146"/>
+        <path d="M150 218v122" stroke-dasharray="1 17" stroke-width="9"/>
+        <path d="M136 246h28M136 276h28M136 306h28"/>
+        <path class="t-linea" d="M134 150h32l-16 17z"/><path d="M150 166v12q-14 12-26 2M150 178q14 12 26 2"/>
+        <g class="pupila"><ellipse class="t-linea" cx="108" cy="114" rx="13" ry="19"/><circle class="brillo" cx="113" cy="106" r="5"/></g>
+        <g class="pupila"><ellipse class="t-linea" cx="192" cy="114" rx="13" ry="19"/><circle class="brillo" cx="197" cy="106" r="5"/></g>
+        <circle class="gafa" cx="108" cy="112" r="36"/><circle class="gafa" cx="192" cy="112" r="36"/><path class="gafa" d="M144 108q6-5 12 0"/>
+      </g>
+    </symbol>
+    <symbol id="medusa" viewBox="0 0 400 440" overflow="visible">
+      <g class="color"><path class="trazo" d="M108 244q-34 40 0 80t-4 84M170 250q34 44 0 88t6 96M232 250q-34 44 0 88t-6 96M292 244q34 40 0 80t4 84" stroke-width="24"/><path class="t-cabeza" d="M62 214C62 100 122 42 200 42s138 58 138 172c-23 26-46 26-69 0-23 26-46 26-69 0-23 26-46 26-69 0-23 26-46 26-69 0z"/><path class="t-pieza" d="M164 46q4-30 36-30t36 30q-36-10-72 0z"/></g>
+      <path class="sombra" d="M270 72c44 32 68 80 68 142q-30 34-69 0-23 26-46 26 70-48 47-168z" fill="url(#puntos)"/>
+      <g class="linea"><path d="M62 214C62 100 122 42 200 42s138 58 138 172c-23 26-46 26-69 0-23 26-46 26-69 0-23 26-46 26-69 0-23 26-46 26-69 0z"/><path d="M164 46q4-30 36-30t36 30"/><circle class="t-papel" cx="158" cy="142" r="31"/><circle class="gafa" cx="158" cy="142" r="31"/><g class="pupila"><circle class="t-linea" cx="158" cy="142" r="16"/><circle class="brillo" cx="164" cy="136" r="6"/></g><circle class="t-papel" cx="242" cy="142" r="31"/><circle class="gafa" cx="242" cy="142" r="31"/><g class="pupila"><circle class="t-linea" cx="242" cy="142" r="16"/><circle class="brillo" cx="248" cy="136" r="6"/></g><path d="M178 190q22 18 44 0"/></g>
+      <circle class="moflete" cx="112" cy="182" r="17"/><circle class="moflete" cx="288" cy="182" r="17"/>
+    </symbol>
+    <symbol id="bicho" viewBox="0 0 400 440" overflow="visible">
+      <g class="color"><path class="trazo" d="M148 176Q122 90 70 78M252 176q26-86 78-98" stroke-width="13"/><circle class="t-pieza" cx="62" cy="76" r="24"/><circle class="t-pieza" cx="338" cy="76" r="24"/><ellipse class="t-cabeza" cx="200" cy="258" rx="142" ry="100"/></g>
+      <path class="sombra" d="M262 168c50 18 80 52 80 90 0 55-64 100-142 100q-40 0-72-12 150-4 134-178z" fill="url(#puntos)"/>
+      <g class="linea"><path d="M96 298L44 268 26 368M100 322L58 334 66 420M140 338L130 388 152 424M304 298L356 268 374 368M300 322L342 334 334 420M260 338L270 388 248 424" stroke-width="17"/><ellipse cx="200" cy="258" rx="142" ry="100"/><path d="M148 172Q122 90 70 78M252 172q26-86 78-98"/><circle cx="62" cy="76" r="24"/><circle cx="338" cy="76" r="24"/><circle class="t-papel" cx="200" cy="238" r="66"/><circle class="gafa" cx="200" cy="238" r="66"/><g class="pupila"><circle class="t-linea" cx="200" cy="238" r="34"/><circle class="brillo" cx="214" cy="224" r="12"/></g><path d="M162 326h76M182 320v14M200 320v14M218 320v14"/></g>
+    </symbol>
+    <symbol id="flexo" viewBox="0 0 400 440" overflow="visible">
+      <g class="color"><path class="luz" d="M70 214L24 428h250L212 188z"/><path class="trazo" d="M236 388L322 270 214 132" stroke-width="26"/><path class="t-cuerpo" d="M156 428c0-32 36-48 80-48s80 16 80 48z"/><path class="t-cabeza" d="M38 196C30 108 92 46 168 52c30 2 52 20 62 50L60 208q-18 6-22-12z"/><circle class="t-pieza" cx="322" cy="270" r="23"/><circle class="t-pieza" cx="214" cy="132" r="23"/></g>
+      <path class="sombra" d="M168 52c30 2 52 20 62 50l-96 60q60-52 34-110z" fill="url(#puntos)"/>
+      <g class="linea"><path d="M236 388L322 270 214 132"/><circle cx="322" cy="270" r="23"/><path d="M156 428c0-32 36-48 80-48s80 16 80 48z"/><path d="M38 196C30 108 92 46 168 52c30 2 52 20 62 50L60 208q-18 6-22-12z"/><circle cx="214" cy="132" r="23"/><circle class="t-papel" cx="122" cy="134" r="44"/><circle class="gafa" cx="122" cy="134" r="44"/><g class="pupila"><circle class="t-linea" cx="122" cy="134" r="23"/><circle class="brillo" cx="131" cy="125" r="8"/></g></g>
+    </symbol>
+    <symbol id="canica" viewBox="0 0 400 440" overflow="visible">
+      <g class="color"><path class="t-pieza" d="M80 196C46 196 32 230 32 268s14 72 48 72z"/><path class="t-pieza" d="M320 196c34 0 48 34 48 72s-14 72-48 72z"/><circle class="t-cuerpo" cx="200" cy="262" r="134"/><rect class="t-linea" x="98" y="186" width="204" height="122" rx="56"/></g>
+      <path class="sombra" d="M278 154c34 26 56 66 56 108 0 74-60 134-134 134q-33 0-61-14 141-14 139-228z" fill="url(#puntos)"/>
+      <g class="linea"><path d="M80 196C46 196 32 230 32 268s14 72 48 72M320 196"/><path d="M320 196c34 0 48 34 48 72s-14 72-48 72"/><circle class="tapa" cx="200" cy="262" r="134"/><rect x="98" y="186" width="204" height="122" rx="56"/><path d="M82 332q118 56 236 0M200 128V66"/><circle cx="200" cy="52" r="15"/></g>
+      <g class="pupila"><rect class="pixel" x="136" y="214" width="34" height="48" rx="10"/></g><g class="pupila"><rect class="pixel" x="230" y="214" width="34" height="48" rx="10"/></g>
+      <path class="boca" d="M178 276q22 16 44 0"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header>
+  <p class="marca">La Juguetería <span>de Pirueta</span></p>
+  <button type="button" class="calmar" aria-pressed="false">Modo calma</button>
+  <a class="boton menudo" href="/jugar"><span>Entrar</span></a>
+</header>
+
+<main>
+  <section class="muro imprimiendo" aria-label="Tester, nuestro primer robot, y cuatro bocetos muy distintos">
+    <button type="button" class="copia tester" data-frases="Soy Tester, el primero de la casa.|Tengo cuatro ruedas y ningún carné.|¿Y eso qué es? ¿Y lo de al lado?">
+      <span class="trama"></span><svg class="robot" viewBox="0 0 400 440" aria-hidden="true"><use href="#tester" width="400" height="440"/></svg>
+      <span class="nombre">Tester <small>prototipo</small></span><span class="globo" role="status"></span>
+    </button>
+    <button type="button" class="copia medusa" data-frases="Me enciendo despacio. Tú respira.|Si te despiertas, sigo aquí.|Buenas noches.">
+      <span class="trama"></span><svg class="robot" viewBox="0 0 400 440" aria-hidden="true"><use href="#medusa" width="400" height="440"/></svg>
+      <span class="nombre">Medusa <small>boceto</small></span><span class="globo" role="status"></span>
+    </button>
+    <button type="button" class="copia bicho" data-frases="Seis patas y ninguna prisa.|He encontrado una pelusa. Es mía.|Por la alfombra voy mejor.">
+      <span class="trama"></span><svg class="robot" viewBox="0 0 400 440" aria-hidden="true"><use href="#bicho" width="400" height="440"/></svg>
+      <span class="nombre">Bicho <small>boceto</small></span><span class="globo" role="status"></span>
+    </button>
+    <button type="button" class="copia flexo" data-frases="A ver ese cuaderno.|Te alumbro la difícil.|Llevamos un rato. ¿Estiramos?">
+      <span class="trama"></span><svg class="robot" viewBox="0 0 400 440" aria-hidden="true"><use href="#flexo" width="400" height="440"/></svg>
+      <span class="nombre">Flexo <small>boceto</small></span><span class="globo" role="status"></span>
+    </button>
+    <button type="button" class="copia canica" data-frases="¡Píllame!|Si ruedo, es que estoy contento.|Otra vez debajo del sofá.">
+      <span class="trama"></span><svg class="robot" viewBox="0 0 400 440" aria-hidden="true"><use href="#canica" width="400" height="440"/></svg>
+      <span class="nombre">Canica <small>boceto</small></span><span class="globo" role="status"></span>
+    </button>
+  </section>
+
+  <section class="presentacion">
+    <h1>No hay molde. Hay taller.</h1>
+    <div>
+      <p>En Pirueta inventamos robots mascota a medida, con la forma que pida cada caso. Unos solo quieren jugar. Otros aprenden un oficio: ser la sombra de una persona con autismo, dar ánimo o ayudar con los deberes.</p>
+      <p class="acciones"><a class="boton" href="/jugar"><span>Entrar con Google</span></a> <a class="enlace" href="#mezcla">Probar con uno</a></p>
+    </div>
+  </section>
+
+  <section class="ejemplo">
+    <div>
+      <h2>Algunos encargos no se parecen a nada</h2>
+      <p>Como este cactus. Baila, se cambia de ropa, pone la canción que le pidas, juega a las parejas y ayuda a pedir cosas con pictogramas.</p>
+      <p>No salió de ningún catálogo, y el tuyo tampoco tiene por qué.</p>
+      <p class="acciones"><button type="button" class="boton bailar" aria-pressed="false"><span>Que baile</span></button> <a class="enlace" href="/demo/cactus/">Jugar con él</a></p>
+      <p class="nota">Se abre una copia de demostración, sin cámara ni micrófono.</p>
+    </div>
+    <div class="pista">
+      <span class="nota-musical" aria-hidden="true">♪</span><span class="nota-musical" aria-hidden="true">♫</span><span class="nota-musical" aria-hidden="true">♪</span>
+      <svg class="cactus" viewBox="0 0 300 400" role="img" aria-label="El cactus que baila">
+        <g class="cuerpo">
+          <path class="brazo izq borde" d="M112 250H76a22 22 0 0 1-22-22v-58"/><path class="brazo izq verde" d="M112 250H76a22 22 0 0 1-22-22v-58"/>
+          <path class="brazo der borde" d="M188 215h36a22 22 0 0 0 22-22v-58"/><path class="brazo der verde" d="M188 215h36a22 22 0 0 0 22-22v-58"/>
+          <rect class="tronco" x="95" y="60" width="110" height="260" rx="55"/>
+          <path d="M205 120v144a55 55 0 0 1-55 55q34-60 24-258 31 14 31 59z" fill="url(#puntos)"/>
+          <path class="espina" d="M124 82l-9-6M180 92l9-6M112 150l-9-3M192 176l9-3M118 250l-9 4M184 262l9 4M140 286l-5 8M168 108l8-4"/>
+          <g class="flor"><circle cx="150" cy="50" r="13"/><circle cx="133" cy="63" r="13"/><circle cx="167" cy="63" r="13"/><circle class="centro" cx="150" cy="62" r="9"/></g>
+          <circle class="t-papel" cx="125" cy="164" r="19"/><circle class="t-papel" cx="175" cy="164" r="19"/>
+          <circle class="t-linea" cx="128" cy="167" r="9"/><circle class="t-linea" cx="172" cy="167" r="9"/>
+          <path class="cara" d="M126 208q24 28 48 0"/><ellipse class="moflete" cx="106" cy="200" rx="11" ry="7"/><ellipse class="moflete" cx="194" cy="200" rx="11" ry="7"/>
+        </g>
+        <path class="maceta" d="M85 318h130l-13 68a8 8 0 0 1-8 6h-88a8 8 0 0 1-8-6z"/><rect class="maceta" x="76" y="304" width="148" height="26" rx="8"/>
+      </svg>
+    </div>
+  </section>
+
+  <section class="tebeo">
+    <h2>Del encargo a casa</h2>
+    <ol>
+      <li class="v1">
+        <p>Nos cuentas para quién es, y lo miramos pieza a pieza.</p>
+        <svg viewBox="0 0 500 380" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <use href="#tester" x="30" y="150" width="250" height="275"/>
+        </svg>
+        <span class="globo uno">Es para Leo. Le gustan los trenes.</span>
+        <span class="globo dos">¿De cuántos vagones?</span>
+      </li>
+      <li class="v2">
+        <p>Sale su prototipo: un diseño nuevo, uno que ya tenemos o tu juguete de siempre, por dentro.</p>
+        <svg viewBox="0 0 700 380" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <path class="suelo" d="M0 322H700V390H0z"/><path class="guia" d="M0 322H700"/>
+          <g class="plano" transform="translate(36 0)"><path class="hueco" d="M34 138h176v184H34z"/><path class="cuadricula" d="M63 138v184M92 138v184M122 138v184M151 138v184M180 138v184M34 169h176M34 199h176M34 230h176M34 261h176M34 291h176"/></g>
+          <use href="#bicho" class="plano-de" x="90" y="156" width="138" height="152"/>
+          <use href="#medusa" class="hecho" x="262" y="112" width="180" height="198"/>
+          <use href="#oso" class="peluche" x="458" y="122" width="177" height="201"/>
+        </svg>
+      </li>
+      <li class="v3">
+        <p>Aprende las recetas que comparten todos nuestros juguetes.</p>
+        <svg viewBox="0 0 700 380" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <path class="cuerda" d="M-10 116Q350 176 710 100"/>
+          <g class="recetas">
+            <g transform="translate(150 146) rotate(-5)"><rect x="-80" width="160" height="116"/><path class="pinza" d="M-9-20H9V18H-9z"/><text y="58">Esperar</text><text y="88">el turno</text></g>
+            <g transform="translate(552 134) rotate(5)"><rect x="-80" width="160" height="116"/><path class="pinza" d="M-9-20H9V18H-9z"/><text y="58">Dar las</text><text y="88">buenas noches</text></g>
+          </g>
+          <use href="#tester" x="250" y="136" width="204" height="224"/>
+        </svg>
+      </li>
+      <li class="v4">
+        <p>Y en casa le enseñas lo que solo sabéis vosotros.</p>
+        <svg viewBox="0 0 500 380" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <use href="#oso" x="26" y="152" width="226" height="256"/>
+        </svg>
+        <span class="globo uno">¿La abuela es un mueble?</span>
+        <span class="globo dos">Casi. Es Carmen.</span>
+      </li>
+    </ol>
+  </section>
+
+  <section id="mezcla" class="mezcla">
+    <div class="prueba">
+      <span class="trama"></span>
+      <p class="globo grande" id="respuesta" role="status"></p>
+      <svg class="robot" aria-hidden="true"><use href="#tester"/></svg>
+    </div>
+    <div class="mandos">
+      <h2>La receta es de todos. El carácter, suyo.</h2>
+      <p>Elige qué sabe hacer, muévele los rasgos y mira cómo contesta.</p>
+      <div class="dichos" role="group" aria-label="Receta">
+        <button type="button" data-receta="sombra" aria-pressed="true">Acompañar</button>
+        <button type="button" data-receta="animo" aria-pressed="false">Animar</button>
+        <button type="button" data-receta="estudio" aria-pressed="false">Estudiar</button>
+        <button type="button" data-receta="mascota" aria-pressed="false">Jugar</button>
+      </div>
+      <p class="dicho">Le dices: <strong id="dicho"></strong></p>
+      <div class="rasgos">
+        <label>Curiosidad <input type="range" min="0" max="100" value="35" data-rasgo="curiosidad"></label>
+        <label>Timidez <input type="range" min="0" max="100" value="20" data-rasgo="timidez"></label>
+        <label>Humor <input type="range" min="0" max="100" value="45" data-rasgo="humor"></label>
+        <label>Cariño <input type="range" min="0" max="100" value="80" data-rasgo="carino"></label>
+      </div>
+      <p class="nota">Aquí las respuestas están escritas de antemano. Tu robot las piensa, y además se acuerda.</p>
+    </div>
+  </section>
+
+  <section class="zona">
+    <h2>Detrás de tu robot hay un taller</h2>
+    <p>Es tu zona privada, para ti y para el equipo que lo construye. Una parte ya funciona y otra está todavía en el banco de trabajo.</p>
+    <div class="bancos">
+      <div class="hecho-ya">
+        <h3>Ya funciona</h3>
+        <ul>
+          <li>Hablar con él, escribiendo o de viva voz</li>
+          <li>Premiarle, corregirle y aprobar lo que aprende</li>
+          <li>Darle documentos para que los consulte</li>
+          <li>Conducirlo y entrenarlo en un cuarto virtual</li>
+        </ul>
+      </div>
+      <div class="en-obras">
+        <h3>En el banco de trabajo</h3>
+        <ul>
+          <li>El chat para encargar el tuyo</li>
+          <li>Seguir su construcción, con sus planos y documentos</li>
+          <li>Avisos por Telegram y correo</li>
+          <li>Ver lo que ve su cámara</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="puerta">
+    <div>
+      <h2>Pasa, que te estaba esperando</h2>
+      <p>Te registras con tu cuenta de Google. Después, el equipo de Pirueta te asigna tu robot y ya puedes hablar con él.</p>
+      <p><a class="boton" href="/jugar"><span>Entrar con Google</span></a></p>
+      <p>¿Quieres encargar uno? Escríbenos a <a href="mailto:hola@pirueta.online">hola@pirueta.online</a>.</p>
+      <p class="nota">Nuestros robots acompañan. No hacen terapia ni diagnósticos, y no sustituyen a la familia ni a los profesionales.</p>
+      <p class="nota">Lo que le cuentas, le enseñas o le dices de viva voz se procesa en el servidor de la Juguetería. Quien la administra puede ver todos los robots y sus charlas.</p>
+    </div>
+    <svg class="robot" aria-hidden="true"><use href="#tester"/></svg>
+  </section>
+</main>
+
+<footer class="pie">
+  <a href="mailto:hola@pirueta.online">hola@pirueta.online</a>
+  <a href="/privacidad">Privacidad y datos</a>
+  <a href="/cookies">Cookies</a>
+</footer>
+
+<script src="/portada/portada.js" type="module"></script>
+</body>
+</html>

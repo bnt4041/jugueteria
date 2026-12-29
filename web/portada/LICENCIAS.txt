@@ -1,0 +1,3 @@
+cartel.woff2: Dela Gothic One, de artakana. SIL Open Font License 1.1.
+texto.woff2: Familjen Grotesk, de Familjen STHLM AB. SIL Open Font License 1.1.
+https://openfontlicense.org

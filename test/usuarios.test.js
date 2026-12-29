@@ -73,3 +73,48 @@ test('sin administrador no hay usuarios: todo como en el PC', async (t) => {
   assert.equal((await pedir(null, 'bots')).v.length, 1);
   assert.equal((await pedir(null, 'estado')).v.yo, undefined);
 });
+
+test('con usuarios, la raíz es la portada y la aplicación está en /jugar', async (t) => {
+  const datos = await mkdtemp(join(tmpdir(), 'jugueteria-'));
+  const abiertas = [];
+  t.after(async () => {
+    for (const app of abiertas) app.close();
+    await rm(datos, { recursive: true, force: true });
+  });
+  const servir = async (admin) => {
+    const app = crearApp({ datos, cerebro: crearCerebro(), admin });
+    await new Promise((ok) => app.listen(0, '127.0.0.1', ok));
+    abiertas.push(app);
+    return async (ruta) => {
+      const r = await fetch(`http://127.0.0.1:${app.address().port}${ruta}`);
+      return { estado: r.status, tipo: r.headers.get('content-type'), texto: await r.text() };
+    };
+  };
+  const web = await servir(ADMIN), pc = await servir();
+  const esApp = (r) => r.texto.includes('src="/app.js"');
+
+  const portada = await web('/');
+  assert.equal(portada.estado, 200);
+  assert.equal(esApp(portada), false);
+  assert.equal(esApp(await web('/jugar')), true);
+  assert.equal(esApp(await pc('/')), true);
+
+  // Todo lo que pide la portada existe y está en lo que se deja ver sin cuenta.
+  const css = (await web('/portada/portada.css')).texto;
+  const pedidos = new Set([...`${portada.texto}${css}`.matchAll(/\/portada\/[\w.-]+/g)].map(([x]) => x));
+  assert.ok(pedidos.size >= 6);
+  for (const ruta of pedidos) {
+    assert.match(ruta, /^\/portada\/[a-z]+\.(css|js|svg|woff2|png)$/);
+    assert.equal((await web(ruta)).estado, 200, ruta);
+  }
+  assert.equal((await web('/portada/cartel.woff2')).tipo, 'font/woff2');
+  assert.equal((await web('/portada/LICENCIAS.txt')).estado, 404);
+
+  // Las páginas legales están enlazadas desde la portada, se ven sin cuenta y dan el correo de contacto.
+  for (const ruta of ['/privacidad', '/cookies']) {
+    assert.ok(portada.texto.includes(`href="${ruta}"`), ruta);
+    const pagina = await web(ruta);
+    assert.equal(pagina.estado, 200, ruta);
+    assert.ok(pagina.texto.includes('mailto:hola@pirueta.online'), ruta);
+  }
+});

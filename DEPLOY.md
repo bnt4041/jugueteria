@@ -79,6 +79,17 @@ Si en el VPS ya hay otro proxy en los puertos 80 y 443, no actives el perfil `we
 solo `JUGUETERIA_DOMINIO`, y haz que tu proxy pida contraseña, dé HTTPS y mande a
 `127.0.0.1:4600` conservando la cabecera `Host`.
 
+## Privacidad y cookies
+
+`/privacidad` y `/cookies` son públicas: el inicio de sesión tiene que dejarlas pasar, igual que la portada. Describen lo que
+hace la aplicación hoy; si cambia lo que se guarda, a quién se envía o qué cookies hay, hay que actualizarlas.
+
+## La demostración del cactus
+
+La portada enlaza `/demo/cactus/`, una copia estática del cactus sin cámara, micrófono, tutor ni envíos. No sale de este
+repositorio: en el servidor está en `/var/www/cactus-demo`, con su propio contenedor, y se rehace con `python3 construir.py`.
+Sin ella, ese enlace no lleva a ningún sitio.
+
 ## Usuarios con cuenta de Google
 
 Si delante pones un inicio de sesión que mande el correo en la cabecera `X-Forwarded-Email`
@@ -92,6 +103,9 @@ JUGUETERIA_ADMIN=tu@correo.com   # varios, separados por comas
 - El administrador ve todos los bots, los crea y dice quién usa cada uno (Taller → «Quién puede usarlo»).
 - Los demás no crean bots y solo ven los que se les asignen. En ellos pueden hablar, entrenar y editar.
 - Quien entra queda apuntado en `datos/usuarios.json`.
+
+- En la raíz sale la portada (`web/portada/`), y la aplicación pasa a `/jugar`. Para que se vea sin entrar, el
+  inicio de sesión tiene que dejar pasar solo `/`, `/portada/*`, `/favicon.svg`, `/privacidad` y `/cookies`.
 
 **El portal se cree esa cabecera.** Define la variable solo si no se puede llegar a él sin pasar por
 el inicio de sesión, y que este sustituya la cabecera que mande el navegador.

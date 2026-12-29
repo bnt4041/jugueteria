@@ -20,6 +20,9 @@ import { correos, crearUsuarios, Prohibido } from './usuarios.js';
 
 const WEB = {
   '/': ['index.html', 'text/html'],
+  '/portada': ['portada/portada.html', 'text/html'],
+  '/privacidad': ['portada/privacidad.html', 'text/html'],
+  '/cookies': ['portada/cookies.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/estilos.css': ['estilos.css', 'text/css'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
@@ -29,9 +32,11 @@ const WEB = {
   '/entrenador.js': ['entrenador.js', 'text/javascript'],
   '/oido.js': ['oido.js', 'text/javascript'],
 };
+/** La portada, para quien aún no ha entrado. Es lo único que el inicio de sesión deja ver sin cuenta. */
+const PORTADA = /^\/portada\/([a-z]+\.(css|js|svg|woff2|png))$/;
 /** Del cuerpo diseñado solo se sirven el visor y las piezas. */
 const CUERPO = /^\/cuerpos\/([a-z0-9-]+)\/(visor\.html|visor\.js|visor-datos\.js|cableado\.svg|stl\/[a-z_]+\.stl)$/;
-const TIPOS = { html: 'text/html', js: 'text/javascript', svg: 'image/svg+xml', stl: 'model/stl' };
+const TIPOS = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', stl: 'model/stl', woff2: 'font/woff2', png: 'image/png' };
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 async function cuerpoCrudo(req, max) {
@@ -55,7 +60,7 @@ async function cuerpoJson(req, max = 20_000) {
 }
 
 const cabeceras = (tipo) => ({
-  'content-type': tipo.startsWith('audio/') ? tipo : `${tipo}; charset=utf-8`,
+  'content-type': /^(audio|font|image\/png)/.test(tipo) ? tipo : `${tipo}; charset=utf-8`,
   'cache-control': 'no-store',
   'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:; img-src 'self' data: blob:",
   'x-content-type-options': 'nosniff',
@@ -461,9 +466,16 @@ export function crearApp({ datos, cerebro, internet = crearInternet(), voz = cre
         if (resultado.charla) cerebro.calentar?.(resultado);
         return vivo ? vivo.terminar(resultado) : json(200, resultado);
       }
-      if (req.method === 'GET' && Object.hasOwn(WEB, ruta)) {
-        const [archivo, tipo] = WEB[ruta];
+      // Con usuarios, en la raíz está la portada y la aplicación en /jugar. En el PC se abre directamente.
+      const pagina = ruta === '/jugar' ? '/' : ruta === '/' && usuarios.activo ? '/portada' : ruta;
+      if (req.method === 'GET' && Object.hasOwn(WEB, pagina)) {
+        const [archivo, tipo] = WEB[pagina];
         return enviar(200, tipo, await readFile(new URL(`../web/${archivo}`, import.meta.url)));
+      }
+      const suelto = req.method === 'GET' && ruta.match(PORTADA);
+      if (suelto) {
+        const contenido = await readFile(new URL(`../web/portada/${suelto[1]}`, import.meta.url)).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+        if (contenido) return enviar(200, TIPOS[suelto[2]], contenido);
       }
       const pieza = req.method === 'GET' && ruta.match(CUERPO);
       if (pieza && c.DISENOS.includes(pieza[1])) {

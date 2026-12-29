@@ -1,0 +1,288 @@
+/* La portada, como una serigrafía: cuatro tintas planas, trama de puntos y una plancha de línea azul
+   que nunca cae del todo en su sitio. El descuadre (--dx, --dy) es el mismo en robots y botones. */
+@font-face { font-family: Cartel; src: url(/portada/cartel.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: Texto; src: url(/portada/texto.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+
+/* Registradas para que el gesto cambie poco a poco. */
+@property --dx { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --dy { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --giro { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --oreja { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --ceja-i { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --ceja-d { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --alza { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --parpado { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --pupila { syntax: "<number>"; inherits: true; initial-value: 1; }
+
+:root {
+  color-scheme: light;
+  --azul: #1d1382;
+  --rosa: #ff77b4;
+  --amarillo: #ffd91c;
+  --verde: #3ecf5f;
+  --turquesa: #45d3c3;
+  --rojo: #ff5236;
+  --papel: #ffffff;
+  --dx: 7px; --dy: 6px;
+  --margen: clamp(20px, 4.5vw, 72px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--papel); color: var(--azul); font: 400 19px/1.5 Texto, system-ui, sans-serif; overflow-x: hidden; }
+h1, h2, .marca, .nombre { font-family: Cartel, Impact, sans-serif; font-weight: 400; margin: 0; text-wrap: balance; }
+h2 { font-size: clamp(32px, 4.2vw, 60px); line-height: 1.08; }
+p { margin: 0; max-width: 34em; text-wrap: pretty; }
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 4px solid var(--azul); outline-offset: 4px; }
+.moldes { position: absolute; }
+.nota { font-size: 16px; }
+
+/* --- El robot ---------------------------------------------------------- */
+
+.robot { display: block; aspect-ratio: 400 / 440; overflow: visible; }
+.color { transform: translate(var(--dx), var(--dy)); }
+.sombra { opacity: var(--sombra, 1); transform: translate(calc(var(--dx) * -0.4), calc(var(--dy) * 0.3)); }
+.linea { fill: none; stroke: var(--azul); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+.t-linea { fill: var(--azul); stroke: none; }
+.t-cabeza { fill: var(--cabeza, var(--turquesa)); }
+.t-pieza { fill: var(--pieza, var(--rojo)); }
+.t-cuerpo { fill: var(--cuerpo, var(--amarillo)); }
+.t-papel, .brillo { fill: var(--papel); stroke: none; }
+.moflete { fill: var(--colorete, var(--rojo)); opacity: var(--rubor, 0); }
+.trazo { fill: none; stroke: var(--pieza, var(--rojo)); stroke-linecap: round; }
+.surco { stroke: var(--papel); stroke-width: 5; }
+.gafa { stroke-width: 11; }
+.ceja { stroke-width: 15; }
+.parpado { fill: var(--cabeza, var(--turquesa)); stroke-width: 6; transform: translateY(var(--parpado)); }
+.pupila { transform-box: fill-box; transform-origin: center; transform: translate(var(--px, 0px), var(--py, 0px)) scale(var(--pupila)); }
+.cabeza { transform-origin: 200px 230px; transform: rotate(var(--giro)); }
+.oreja-i { transform-origin: 55px 132px; transform: rotate(var(--oreja)); }
+.oreja-d { transform-origin: 345px 132px; transform: rotate(calc(var(--oreja) * -1)); }
+.ceja-i { transform-origin: 143px 98px; transform: translateY(calc(var(--alza) * -0.3)) rotate(var(--ceja-i)); }
+.ceja-d { transform-origin: 257px 98px; transform: translateY(calc(var(--alza) * -1)) rotate(var(--ceja-d)); }
+
+.trama { position: absolute; inset: auto 0 0; height: min(70%, 264px); background: var(--punto, var(--papel)); -webkit-mask: url(/portada/trama.svg) 0 100% / 24px 264px repeat-x; mask: url(/portada/trama.svg) 0 100% / 24px 264px repeat-x; }
+
+.globo { background: var(--papel); border: 4px solid var(--azul); border-radius: 26px; padding: 10px 18px; font-weight: 600; line-height: 1.25; text-align: left; text-wrap: balance; }
+.globo::after { content: ""; position: absolute; left: var(--pico, 50%); top: calc(100% - 3px); width: 24px; height: 22px; background: var(--azul); clip-path: polygon(0 0, 100% 0, 20% 100%); }
+.globo::before { content: ""; position: absolute; z-index: 1; left: calc(var(--pico, 50%) + 5px); top: calc(100% - 4px); width: 13px; height: 14px; background: var(--papel); clip-path: polygon(0 0, 100% 0, 14% 100%); }
+
+/* --- Botones: la tinta va corrida y se cuadra al señalarlos ------------- */
+
+.boton { position: relative; display: inline-block; padding: 19px 32px; isolation: isolate; font-weight: 700; font-size: 20px; line-height: 1.2; text-decoration: none; white-space: nowrap; }
+.boton::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--tinta, var(--amarillo)); transform: translate(var(--dx), var(--dy)); transition: transform 0.18s; }
+.boton::after { content: ""; position: absolute; inset: 0; border: 4px solid var(--azul); }
+.boton:hover::before, .boton:focus-visible::before { transform: none; }
+.menudo { padding: 11px 22px; font-size: 18px; }
+.enlace { font-weight: 600; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.enlace:hover { text-decoration-color: var(--rojo); }
+
+header { display: flex; align-items: center; justify-content: space-between; height: 76px; padding: 0 var(--margen); }
+.marca { font-size: 25px; margin-right: auto; }
+.calmar { margin-right: 26px; white-space: nowrap; padding: 8px 4px; border: 0; background: none; font-weight: 600; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; cursor: pointer; }
+.calmar:hover { text-decoration-color: var(--rojo); }
+
+/* --- El muro ------------------------------------------------------------ */
+
+.muro { display: grid; grid-template-columns: 1.5fr 1fr 1fr; grid-template-rows: 1fr 1fr; height: clamp(480px, 62vh, 660px); transition: --dx 0.9s cubic-bezier(0.2, 0.9, 0.25, 1), --dy 0.9s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.muro.moviendo { transition-duration: 0.12s; transition-timing-function: linear; }
+.muro.imprimiendo { --dx: -70px; --dy: 34px; }
+.copia { position: relative; overflow: hidden; border: 0; padding: 0; background: var(--fondo); cursor: pointer; transition: --giro 0.3s, --oreja 0.3s, --alza 0.3s, --parpado 0.3s; }
+.copia:focus-visible { outline-offset: -8px; }
+.copia .robot { position: absolute; left: 50%; bottom: 22%; height: 72%; translate: -50% 0; }
+.copia.tester { grid-row: span 2; }
+.copia.tester .robot { bottom: -12%; height: 92%; }
+.nombre small { font: 600 14px Texto, system-ui, sans-serif; margin-left: 4px; }
+.nombre { position: absolute; left: 18px; bottom: 14px; padding: 3px 12px 5px; background: var(--papel); font-size: clamp(17px, 1.7vw, 25px); }
+.copia .globo { position: absolute; z-index: 1; top: 18px; left: 18px; right: 18px; width: fit-content; max-width: 300px; opacity: 0; transform: scale(0.6); transform-origin: 50% 120%; transition: transform 0.22s cubic-bezier(0.3, 1.6, 0.6, 1), opacity 0.1s; }
+.copia.habla .globo { opacity: 1; transform: none; }
+.copia.habla .robot { bottom: 17%; height: 62%; }
+.copia.tester.habla .robot { bottom: -17%; height: 92%; }
+.copia .robot { transition: bottom 0.25s cubic-bezier(0.3, 1.4, 0.6, 1), height 0.25s; }
+
+.tester { --fondo: var(--amarillo); --punto: var(--rojo); --cabeza: var(--turquesa); --pieza: var(--rojo); --cuerpo: var(--rosa); --giro: 4deg; --alza: 16px; --ceja-d: 7deg; --pupila: 1.12; --oreja: 12deg; }
+.medusa { --fondo: var(--azul); --punto: var(--turquesa); --cabeza: var(--rosa); --pieza: var(--amarillo); --rubor: 1; --colorete: var(--rojo); }
+.bicho { --fondo: var(--turquesa); --punto: var(--papel); --cabeza: var(--rojo); --pieza: var(--amarillo); }
+.flexo { --fondo: var(--rojo); --punto: var(--rosa); --cabeza: var(--amarillo); --pieza: var(--turquesa); --cuerpo: var(--turquesa); }
+.canica { --fondo: var(--rosa); --punto: var(--amarillo); --cuerpo: var(--turquesa); --pieza: var(--amarillo); }
+.trazo { stroke-linejoin: round; }
+.luz { fill: var(--papel); opacity: 0.55; }
+.pixel { fill: var(--turquesa); }
+.boca { fill: none; stroke: var(--turquesa); stroke-width: 7; stroke-linecap: round; }
+.tapa { fill: none; }
+/* La medusa flota sobre la noche: los tentáculos se perfilan en claro. */
+.medusa .color .trazo { stroke: var(--pieza); }
+.copia:hover { --oreja: 38deg; }
+
+.presentacion { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 32px clamp(32px, 5vw, 88px); align-items: center; padding: clamp(28px, 4vh, 48px) var(--margen) clamp(64px, 9vw, 120px); }
+h1 { font-size: clamp(36px, 4.9vw, 78px); line-height: 1.04; }
+.acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 30px; margin-top: 24px; }
+
+/* --- La mezcla ----------------------------------------------------------- */
+
+.mezcla { display: grid; grid-template-columns: 1fr 1fr; min-height: 640px; background: var(--amarillo); }
+.prueba { position: relative; overflow: hidden; min-height: 560px; background: var(--rosa); --punto: var(--amarillo); --cuerpo: var(--papel); transition: --giro 0.25s, --oreja 0.25s, --alza 0.25s, --parpado 0.25s, --ceja-i 0.25s, --ceja-d 0.25s, --pupila 0.25s; }
+.prueba .robot { position: absolute; left: 50%; bottom: 5%; height: 68%; translate: -50% 0; }
+.globo.grande { position: absolute; z-index: 1; top: 6%; left: 50%; translate: -50% 0; width: max-content; max-width: min(440px, 86%); font-size: clamp(20px, 1.8vw, 26px); padding: 14px 24px; }
+.mandos { align-self: center; padding: 56px var(--margen) 56px clamp(28px, 5vw, 80px); }
+.mandos > p { margin-top: 14px; }
+.rasgos { display: grid; gap: 14px; margin: 30px 0; max-width: 520px; }
+.rasgos label { display: grid; grid-template-columns: 112px 1fr; align-items: center; font-weight: 600; }
+input[type="range"] { appearance: none; -webkit-appearance: none; width: 100%; height: 34px; margin: 0; background: linear-gradient(var(--azul), var(--azul)) center / 100% 6px no-repeat; cursor: grab; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 32px; border: 5px solid var(--azul); border-radius: 50%; background: var(--rojo); }
+input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 5px solid var(--azul); border-radius: 50%; background: var(--rojo); }
+.dichos { display: flex; flex-wrap: wrap; gap: 10px; }
+.dichos button { padding: 9px 16px; border: 3px solid var(--azul); border-radius: 24px; background: transparent; font-weight: 600; cursor: pointer; }
+.dichos button:hover { background: var(--papel); }
+.dichos [aria-pressed="true"], .dichos [aria-pressed="true"]:hover { background: var(--azul); color: var(--papel); }
+.mandos > .dichos { margin-top: 26px; }
+
+/* --- El encargo raro: el cactus ------------------------------------------------ */
+
+.ejemplo { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; padding: clamp(56px, 7vw, 100px) var(--margen) 0; background: var(--rosa); }
+.ejemplo > div:first-child { padding-bottom: clamp(56px, 7vw, 100px); }
+.ejemplo p { margin-top: 18px; }
+.ejemplo .boton { margin-top: 10px; border: 0; background: none; cursor: pointer; font-family: inherit; }
+.pista { position: relative; align-self: end; }
+.cactus { display: block; width: min(100%, 440px); margin: 0 auto; overflow: visible; }
+.cactus .tronco, .cactus .verde { fill: var(--verde); stroke: var(--azul); stroke-width: 6; }
+.cactus .brazo { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.cactus .borde { stroke: var(--azul); stroke-width: 46; }
+.cactus .verde { stroke: var(--verde); stroke-width: 34; }
+.cactus .espina, .cactus .cara { fill: none; stroke: var(--azul); stroke-width: 5; stroke-linecap: round; }
+.cactus .flor circle { fill: var(--papel); stroke: var(--azul); stroke-width: 5; }
+.cactus .flor .centro { fill: var(--amarillo); }
+.cactus .moflete { opacity: 1; --colorete: var(--rojo); }
+.cactus .maceta { fill: var(--amarillo); stroke: var(--azul); stroke-width: 6; stroke-linejoin: round; }
+.cactus .cuerpo { transform-origin: 150px 318px; }
+.cactus .izq { transform-origin: 112px 250px; }
+.cactus .der { transform-origin: 188px 215px; }
+.nota-musical { position: absolute; font-size: 56px; line-height: 1; opacity: 0; }
+.nota-musical:nth-of-type(1) { left: 12%; top: 30%; }
+.nota-musical:nth-of-type(2) { right: 12%; top: 18%; font-size: 72px; }
+.nota-musical:nth-of-type(3) { right: 20%; top: 52%; }
+.baila .cuerpo { animation: meneo 0.9s ease-in-out infinite; }
+.baila .izq { animation: brazo 0.45s ease-in-out infinite alternate; }
+.baila .der { animation: brazo 0.45s ease-in-out infinite alternate-reverse; }
+.baila .nota-musical { animation: nota 1.8s ease-out infinite; }
+.baila .nota-musical:nth-of-type(2) { animation-delay: 0.6s; }
+.baila .nota-musical:nth-of-type(3) { animation-delay: 1.2s; }
+@keyframes meneo { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg) scaleY(0.96); } }
+@keyframes brazo { from { transform: rotate(-12deg); } to { transform: rotate(14deg); } }
+@keyframes nota { 0% { opacity: 0; transform: translateY(24px); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-70px) rotate(14deg); } }
+/* Sin movimiento, «bailar» es ponerse de medio lado. */
+.calma .baila *, .calma .baila .cuerpo { animation: none; }
+.calma .baila .cuerpo { transform: rotate(-9deg); }
+
+/* --- El tebeo -------------------------------------------------------------- */
+
+.tebeo { padding: clamp(64px, 9vw, 128px) var(--margen); }
+.tebeo ol { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; margin: 36px 0 0; padding: 0; list-style: none; }
+.tebeo li { position: relative; overflow: hidden; height: clamp(340px, 33vw, 480px); border: 5px solid var(--azul); background: var(--fondo); --dx: 5px; --dy: 5px; }
+.tebeo li > p { position: absolute; z-index: 2; top: 0; left: 0; max-width: min(23em, 88%); padding: 10px 18px 12px; background: var(--papel); border: solid var(--azul); border-width: 0 5px 5px 0; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.tebeo li > svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke-linejoin: round; stroke-linecap: round; }
+.v1 { grid-column: span 5; --fondo: var(--amarillo); --cuerpo: var(--rosa); --px: 13px; --py: -12px; --giro: -5deg; --alza: 14px; }
+.v2 { grid-column: span 7; --fondo: var(--rojo); }
+.v3 { grid-column: span 7; --fondo: var(--turquesa); --cabeza: var(--rosa); --cuerpo: var(--papel); --pieza: var(--amarillo); --alza: 12px; --oreja: 14deg; --giro: -5deg; --px: -14px; --py: -4px; }
+.v4 { grid-column: span 5; --fondo: var(--rosa); --cuerpo: var(--amarillo); --px: 8px; --py: -8px; }
+.plano-de { --cabeza: var(--papel); --pieza: var(--papel); --cuerpo: var(--papel); }
+.hecho { --cabeza: var(--turquesa); --pieza: var(--amarillo); --rubor: 1; --colorete: var(--rosa); }
+.peluche { --cuerpo: var(--amarillo); --px: -7px; }
+.cuadricula { fill: none; stroke: var(--turquesa); stroke-width: 3; }
+.cuerda { fill: none; stroke: var(--azul); stroke-width: 6; }
+.recetas rect { fill: var(--papel); stroke: var(--azul); stroke-width: 6; }
+.recetas .pinza { fill: var(--rojo); stroke: var(--azul); stroke-width: 5; }
+.recetas text { fill: var(--azul); font: 700 21px Texto, sans-serif; text-anchor: middle; }
+.suelo { fill: var(--papel); }
+.hueco { fill: var(--papel); stroke: var(--azul); stroke-width: 7; }
+.guia { stroke: var(--azul); stroke-width: 7; }
+.tebeo .globo { position: absolute; z-index: 1; }
+.uno { right: 6%; top: 34%; max-width: 46%; --pico: 14%; }
+.dos { right: 6%; bottom: 9%; background: var(--turquesa); }
+.tebeo .dos::before, .tebeo .dos::after { display: none; }
+
+/* --- La zona privada: lo hecho, impreso; lo que falta, solo la línea ------------ */
+
+.zona { padding: clamp(64px, 9vw, 128px) var(--margen) clamp(64px, 9vw, 128px); }
+.zona > p { margin-top: 18px; }
+.bancos { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px; }
+.bancos > div { position: relative; isolation: isolate; padding: 30px 34px 34px; border: 5px solid var(--azul); }
+.hecho-ya::before { content: ""; position: absolute; inset: -5px; z-index: -1; background: var(--turquesa); transform: translate(10px, 9px); }
+.bancos .en-obras { border-style: dashed; }
+h3 { margin: 0; font-size: 25px; line-height: 1.2; }
+.bancos ul { margin: 18px 0 0; padding: 0; list-style: none; }
+.bancos li { padding: 11px 0; border-top: 3px solid var(--azul); line-height: 1.35; }
+
+/* --- La puerta --------------------------------------------------------------- */
+
+.puerta { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr; gap: 40px; padding: clamp(56px, 8vw, 110px) var(--margen); background: var(--turquesa); --cabeza: var(--amarillo); --cuerpo: var(--papel); --alza: 14px; --oreja: 16deg; --pupila: 1.15; }
+.puerta p { margin-top: 20px; max-width: 30em; }
+.puerta .boton { --tinta: var(--rosa); margin-top: 8px; }
+.puerta .robot { position: absolute; right: 3vw; bottom: -26%; width: min(42%, 640px); }
+
+/* --- El pie y las páginas legales: tinta sobre papel, sin adornos --------------- */
+
+.pie { display: flex; flex-wrap: wrap; gap: 12px 32px; padding: 30px var(--margen) 36px; border-top: 5px solid var(--azul); font-weight: 600; }
+.pie a, .legal a { text-decoration-thickness: 2px; text-underline-offset: 4px; overflow-wrap: anywhere; }
+.pie a[aria-current] { text-decoration: none; }
+.marca a { text-decoration: none; }
+.legal { max-width: calc(44em + 2 * var(--margen)); padding: clamp(32px, 6vw, 72px) var(--margen) clamp(56px, 8vw, 100px); }
+.legal h1 { font-size: clamp(34px, 5vw, 56px); margin-bottom: 20px; }
+.legal h2 { font-size: clamp(21px, 2.4vw, 27px); margin: 40px 0 12px; }
+.legal p + p, .legal ul + p, .legal dl + p { margin-top: 12px; }
+.legal ul { margin: 0; padding-left: 22px; }
+.legal li, .legal dd { max-width: 34em; }
+.legal li + li { margin-top: 8px; }
+.legal dl { margin: 12px 0 0; }
+.legal dt { margin-top: 18px; padding-top: 12px; border-top: 3px solid var(--azul); font-weight: 700; overflow-wrap: anywhere; }
+.legal dd { margin: 4px 0 0; }
+
+/* --- Modo calma: las mismas tintas, rebajadas y sin trama, y nada se mueve solo -- */
+
+.calma { --rosa: #f1d3e0; --amarillo: #f5ebc4; --turquesa: #cfe6e2; --rojo: #ecccbf; --sombra: 0; --verde: #cbe5cc; --dx: 0px; --dy: 0px; }
+.calma .trama { display: none; }
+.calma .tebeo li { --dx: 0px; --dy: 0px; }
+.calma .luz { opacity: 0.3; }
+.calma .hecho-ya::before { transform: none; }
+.calma *, .calma *::before, .calma *::after { transition: none !important; }
+
+@media (max-width: 860px) {
+  body { font-size: 18px; }
+  header { height: 64px; }
+  .marca { font-size: 17px; white-space: nowrap; }
+  .dichos { gap: 7px; }
+  .dichos button { padding: 8px 11px; font-size: 16px; }
+  .marca span { display: none; }
+  .calmar { margin-right: 14px; font-size: 16px; }
+  .menudo { padding: 9px 16px; }
+  .bancos { grid-template-columns: 1fr; gap: 30px; }
+  .bancos > div { padding: 24px 22px; }
+  .muro { grid-template-columns: 1fr 1fr; grid-template-rows: 300px 200px 200px; height: auto; }
+  .copia.tester { grid-row: auto; grid-column: span 2; }
+  .copia .robot { height: 68%; bottom: 25%; }
+  .copia.habla .robot { height: 56%; bottom: 20%; }
+  .nombre small { font-size: 12px; }
+  /* En casillas pequeñas el bocadillo taparía la cara: sale abajo, sobre el nombre. */
+  .copia:not(.tester) .globo { top: auto; bottom: 6px; left: 6px; right: 6px; z-index: 2; font-size: 14px; }
+  .copia:not(.tester) .globo::before, .copia:not(.tester) .globo::after { display: none; }
+  .copia:not(.tester).habla .robot { height: 68%; bottom: 25%; }
+  .copia .globo { top: 10px; left: 10px; right: 10px; font-size: 16px; padding: 7px 13px; border-width: 3px; }
+  .nombre { left: 10px; bottom: 10px; padding: 3px 8px 5px; font-size: 15px; white-space: nowrap; }
+  .presentacion, .mezcla, .puerta, .ejemplo { grid-template-columns: 1fr; }
+  .ejemplo > div:first-child { padding-bottom: 0; }
+  .cactus { width: min(82%, 320px); }
+  .prueba { min-height: 470px; }
+  .mandos { padding: 44px var(--margen) 56px; }
+  .rasgos label { grid-template-columns: 104px 1fr; }
+  .tebeo ol { display: block; }
+  .tebeo li { height: 370px; margin-bottom: 14px; }
+  .tebeo .v2, .tebeo .v3 { height: 330px; }
+  .tebeo .v2 > svg, .tebeo .v3 > svg { inset: auto auto 0 50%; translate: -50% 0; width: 116%; height: auto; }
+  .puerta { padding-bottom: 330px; }
+  .puerta .robot { width: auto; height: 380px; bottom: -90px; right: 50%; translate: 50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; }
+}
