@@ -1,5 +1,8 @@
 import { crearAula } from './aula-virtual.js';
 import { detector, esEco, mandaCallar } from './oido.js';
+import { crearAdmin } from './admin.js';
+import { crearMusica } from './musica.js';
+import { crearEntrenos, marcas, resumen } from './entrenos.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -19,6 +22,7 @@ let llamada = false; // videollamada: cámara y voz a la vez
 let vistazos = 0; // qué ronda de vistazos es la buena
 // Las frases se dicen en orden según llegan. Cambiar de tanda descarta las que queden.
 const voz = { tanda: 0, pendientes: 0, cola: Promise.resolve() };
+const musica = crearMusica((suena) => { document.querySelector('#parar-musica').hidden = !suena; });
 
 /** Crea elementos sin innerHTML: lo que escriben personas y modelos es solo texto. */
 function el(etiqueta, props = {}, ...hijos) {
@@ -121,7 +125,8 @@ async function turno(nombre, datos, fase = 'está pensando') {
   const ultimoCambio = bot.cambios.at(-1)?.id;
   const bien = await hacer(async () => {
     let ficha;
-    const donde = nombre === 'hablar' ? aula.donde() : {};
+    // La zona horaria, para que diga el día y la hora de donde está quien le habla.
+    const donde = nombre === 'hablar' ? { ...aula.donde(), zona: Intl.DateTimeFormat().resolvedOptions().timeZone } : {};
     await aTrozos(`bots/${bot.id}/${nombre}`, { ...datos, ...donde, voz: conVoz }, (llega) => {
       if (llega.error) throw new Error(llega.error);
       if (llega.fin) {
@@ -140,7 +145,12 @@ async function turno(nombre, datos, fase = 'está pensando') {
     // Lo que decide hacer al hablar, lo hace en el entorno virtual.
     if (nombre === 'hablar') aula.hacer(bot.charla.at(-1)?.accion ?? 'ninguna', bot.charla.at(-1)?.punto);
   }, `${bot.nombre} ${fase}…`);
+  if (datos.texto && mandaCallar(datos.texto)) musica.parar();
   await voz.cola;
+  // La música empieza cuando acaba de hablar, para no pisarse.
+  const suena = bien && nombre === 'hablar' && bot.charla.at(-1)?.musica;
+  if (suena === 'parar') musica.parar();
+  else if (suena && $('#altavoz-pc').checked) musica.tocar(suena);
   return bien;
 }
 
@@ -158,7 +168,7 @@ function foto() {
     lienzo.getContext('2d').drawImage(origen, 0, 0, lienzo.width, lienzo.height);
     return lienzo.toDataURL('image/jpeg', calidad);
   };
-  return { foto: reducir(1024, 0.85).split(',')[1], mini: reducir(160, 0.7) };
+  return { foto: reducir(1024, 0.85).split(',')[1], chica: reducir(512, 0.85).split(',')[1], mini: reducir(160, 0.7) };
 }
 
 function pintarOjo() {
@@ -381,7 +391,7 @@ function escucharFrase(entrada, analizador) {
     const reloj = setInterval(() => {
       analizador.getFloatTimeDomainData(muestras);
       const nivel = Math.sqrt(muestras.reduce((s, x) => s + x * x, 0) / muestras.length);
-      const suyo = voz.pendientes ? 'habla' : ocupado ? 'piensa' : null;
+      const suyo = voz.pendientes || musica.sonando() ? 'habla' : ocupado ? 'piensa' : null;
       // Sin permiso para interrumpirle, mientras contesta hace como que no oye.
       const sordo = suyo && !$('#interrumpir').checked;
       const que = micro ? oreja.paso(sordo ? 0 : nivel, Date.now(), suyo) : 'nadie';
@@ -389,6 +399,7 @@ function escucharFrase(entrada, analizador) {
       if (que === 'interrumpe') {
         encima = suyo === 'habla' ? parcial || bot.charla.at(-1)?.texto || '' : '';
         callar();
+        musica.parar();
         // Que deje también de pensar lo que iba a decir: si no, lo nuevo espera a que acabe.
         api(`bots/${bot.id}/callar`, {}).catch(() => {});
         ponerFase('Te escucho…');
@@ -445,7 +456,7 @@ async function conversar() {
         break;
       }
       ponerFase('Entendiendo lo que has dicho…');
-      const r = await pedir('oir', { method: 'POST', headers: { 'content-type': oido.audio.type }, body: oido.audio });
+      const r = await pedir(`oir?bot=${sesion.bot}`, { method: 'POST', headers: { 'content-type': oido.audio.type }, body: oido.audio });
       const { texto } = await r.json();
       ponerFase(null);
       const cortando = oido.encima !== null;
@@ -522,7 +533,14 @@ function burbuja(m) {
   if (m.fuentes?.length) li.append(el('small', { className: 'nota', textContent: `Consultó: ${m.fuentes.join(', ')}` }));
   if (m.aviso) li.append(el('small', { textContent: m.aviso }));
   if (m.origen === 'ensayo') li.append(el('small', { className: 'chapa', textContent: 'ensayo' }));
-  if (m.quien === 'bot' && !m.vista) {
+  if (m.receta) li.append(el('small', { className: 'chapa', textContent: 'receta compartida' }));
+  // En una sesión de entreno se marca bien o mal, en vez de premiar: de ahí salen las recetas.
+  const turnoDeSesion = m.quien === 'bot' && bot.sesion?.turnos.find((t) => t.id === m.id);
+  if (turnoDeSesion) {
+    const ensenar = ensenarMovimiento(m);
+    li.append(marcas({ el, boton }, turnoDeSesion, (cambio) => accion('marcar', cambio)));
+    if (ensenar) li.append(ensenar);
+  } else if (m.quien === 'bot' && !m.vista) {
     const caja = valoracion(m), ensenar = ensenarMovimiento(m);
     li.append(caja);
     // Va en la misma línea que las otras acciones, salvo cuando es justo lo que toca hacer.
@@ -538,6 +556,9 @@ function pintarAula() {
   if (enEspera !== null) mensajes.push(el('li', { className: 'persona' }, el('p', { textContent: enEspera })));
   if (parcial) mensajes.push(el('li', { className: 'bot' }, el('p', { textContent: parcial })));
   else if (enEspera !== null) mensajes.push(esperando());
+  $('#s-empezar').hidden = Boolean(bot.sesion);
+  $('#s-abierta').hidden = !bot.sesion;
+  if (bot.sesion) $('#s-resumen').textContent = `${bot.sesion.objetivo} · ${resumen(bot.sesion)}`;
   $('#charla').replaceChildren(...mensajes);
   $('#charla').scrollTop = $('#charla').scrollHeight;
   pintarOjo();
@@ -554,6 +575,7 @@ function pintarAula() {
         rellenarTaller();
       })))));
 
+  $('#p-avisos').textContent = bot.pendientes.length || '';
   $('#pendientes').replaceChildren(...(bot.pendientes.length ? bot.pendientes.map((p) => {
     const extra = p.rasgo ? ` (${info.rasgos[p.rasgo]} +${p.delta})` : '';
     const texto = p.documento ? `Guardar en la biblioteca «${p.documento.titulo}»` : `${p.recuerdo}${extra}`;
@@ -562,7 +584,7 @@ function pintarAula() {
       boton('Descartar', () => accion('pendiente', { id: p.id, aprobar: false })));
   }) : [el('li', { className: 'nota', textContent: 'Nada pendiente.' })]));
 
-  const hace = { ir_punto: 'ir a un sitio', ir_puerta: 'ir a la puerta', ir_ventana: 'ir a la ventana', ir_base: 'ir a su base', ir_pelota: 'ir a la pelota', jugar_pelota: 'jugar con la pelota', pasear: 'pasear', ninguna: 'no moverse' };
+  const hace = { ir_punto: 'ir a un sitio', ir_puerta: 'ir a la puerta', ir_ventana: 'ir a la ventana', ir_base: 'ir a su base', ir_pelota: 'ir a la pelota', jugar_pelota: 'jugar con la pelota', traer_pelota: 'traer la pelota', pasear: 'pasear', ninguna: 'no moverse' };
   $('#vistos').replaceChildren(...(bot.vistos.length ? bot.vistos.slice().reverse().map((v) =>
     el('li', {},
       v.foto ? el('img', { src: v.foto, alt: '', className: 'mini' }) : null,
@@ -663,7 +685,10 @@ function pintar() {
   for (const s of $$('main section')) s.hidden = s.id !== sala;
   for (const b of $$('nav button')) {
     b.setAttribute('aria-current', b.dataset.sala === sala ? 'page' : 'false');
-    b.disabled = !bot && b.dataset.sala !== 'taller';
+    const deAdmin = b.classList.contains('admin');
+    b.disabled = !bot && !deAdmin && b.dataset.sala !== 'taller';
+    // Sin usuarios (en el PC) quien usa la Juguetería la administra.
+    if (deAdmin) b.hidden = !info || Boolean(info.yo && !info.yo.admin);
   }
   $('#titulo-ficha').textContent = bot ? `Diseño de ${bot.nombre}` : 'Diseña tu bot';
   // Quien no administra no crea bots: sin ninguno asignado solo ve el aviso.
@@ -672,9 +697,11 @@ function pintar() {
   $('#bots').hidden = Boolean(invitado && !bot);
   $('#v-importar').hidden = Boolean(invitado);
   $('#f-usuarios').hidden = !info?.yo?.admin;
+  $('#traer').hidden = !info || Boolean(invitado) || Boolean(bot);
   $('#sin-bots').hidden = !(invitado && !bot);
   $('#ficha').hidden = Boolean(invitado && !bot);
   pintarEstado();
+  if (info) pintarCerebro(info.cerebro);
   if (sala !== 'aula' || !bot) {
     aula.ocultar();
     if (camara || adjunta) cerrarOjo();
@@ -688,6 +715,14 @@ function pintar() {
   if (sala === 'biblioteca') pintarBiblioteca();
   if (sala === 'mundo') pintarMundo();
   if (sala === 'cuerpo') pintarCuerpo();
+  if (sala === 'entrenos') entrenos.alDia();
+  else entrenos.soltar();
+}
+
+function pintarCerebro(cerebro) {
+  // Si a este le contesta uno de fuera, quien habla con él tiene que saberlo.
+  $('#cerebro').textContent = bot?.fuera ? `Contesta ${bot.fuera}: lo que le digas sale de este servidor`
+    : cerebro.tipo === 'ollama' ? `Cerebro: ${cerebro.modelo}` : 'Cerebro básico (sin modelo)';
 }
 
 // --- Taller ----------------------------------------------------------------
@@ -795,6 +830,7 @@ $('#pagina').onsubmit = async (e) => {
 
 async function cargarLista() {
   const lista = await api('bots');
+  listaBots = lista;
   $('#bots').replaceChildren(...lista.map((b) => el('option', { value: b.id, textContent: b.nombre })));
   if (bot) $('#bots').value = bot.id;
   else $('#bots').selectedIndex = -1;
@@ -822,11 +858,49 @@ $('#nuevo').onclick = () => {
   rellenarTaller();
   pintar();
 };
+const entrenos = crearEntrenos({
+  api, el, boton, mostrarError,
+  bot: () => bot,
+  // Sin usuarios (en el PC) quien usa la Juguetería la administra.
+  esAdmin: () => !info.yo || info.yo.admin,
+  alCambiar: (ficha) => { bot = ficha; },
+});
+$('#s-empezar').onsubmit = async (e) => {
+  e.preventDefault();
+  const campo = e.target.elements.texto;
+  $('#s-hecho').hidden = true;
+  if (await accion('sesion', { empezar: campo.value })) campo.value = '';
+};
+$('#s-terminar').onclick = async () => {
+  const vacia = !bot.sesion?.turnos.length;
+  if (!(await accion('sesion', { terminar: true }))) return;
+  $('#s-hecho').textContent = vacia ? 'Sesión vacía: no se ha guardado.' : 'Guardada en Entrenos.';
+  $('#s-hecho').hidden = false;
+};
+let listaBots = [];
+const admin = crearAdmin({
+  api, el, boton, mostrarError,
+  bots: () => listaBots,
+  async alCambiarIa(cerebro) {
+    info.cerebro = cerebro;
+    // Quién contesta por el bot abierto puede haber cambiado.
+    if (bot) bot = await api(`bots/${bot.id}`);
+    pintarCerebro(cerebro);
+  },
+  async alImportar(id) {
+    await cargarLista();
+    await abrir(id);
+    pintar();
+  },
+});
+
 for (const b of $$('nav button')) {
   b.onclick = () => {
     if (b.dataset.sala !== 'aula') dejarDeConversar();
     sala = b.dataset.sala;
     pintar();
+    if (b.classList.contains('admin')) admin.abrir(sala);
+    if (sala === 'entrenos') entrenos.abrir();
   };
 }
 
@@ -842,7 +916,31 @@ $('#hablar').onsubmit = async (e) => {
 };
 $('#camara').onclick = encenderCamara;
 $('#videollamada').onclick = videollamada;
+$('#parar-musica').onclick = () => musica.parar();
 $('#colgar').onclick = cerrarOjo;
+// Las pestañas del Aula: hablar, moverse y lo que sabe.
+for (const b of $$('#pestanas button')) {
+  b.onclick = () => {
+    const nombre = b.dataset.pestana;
+    $('#aula').dataset.pestana = nombre;
+    for (const t of $$('#pestanas button')) t.setAttribute('aria-selected', String(t === b));
+    for (const p of $$('.pestana')) p.hidden = p.dataset.pestana !== nombre;
+  };
+}
+$('#v-preparar').onclick = () => {
+  const abierto = $('#v-ajustes').hidden;
+  $('#v-ajustes').hidden = !abierto;
+  $('#v-preparar').setAttribute('aria-expanded', String(abierto));
+};
+// El objetivo de la sesión solo se pide cuando se va a empezar una.
+$('#s-empezar button').addEventListener('click', (e) => {
+  const campo = $('#s-empezar input');
+  if (!campo.hidden) return;
+  e.preventDefault();
+  campo.hidden = false;
+  campo.focus();
+});
+$('#s-empezar').addEventListener('reset', () => { $('#s-empezar input').hidden = true; });
 arrastrar($('#barra-llamada'), $('#pantalla'));
 // El marco toma la forma del vídeo para que las cajas caigan sobre las caras.
 $('#ojo-video').onresize = ({ target: v }) => v.videoWidth && $('#pantalla').style.setProperty('--forma', `${v.videoWidth} / ${v.videoHeight}`);
@@ -873,7 +971,7 @@ $('#altavoz-pc').onchange = (e) => { if (!e.target.checked) callar(); };
 
 hacer(async () => {
   info = await api('estado');
-  $('#cerebro').textContent = info.cerebro.tipo === 'ollama' ? `Cerebro: ${info.cerebro.modelo}` : 'Cerebro básico (sin modelo)';
+  pintarCerebro(info.cerebro);
   prepararTaller();
   prepararUsuarios();
   $('#sucesos').append(...Object.entries(info.sucesos).map(([id, nombre]) => boton(nombre, () => turno('suceso', { suceso: id }))));

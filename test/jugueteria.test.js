@@ -78,7 +78,7 @@ test('usa el modelo de Ollama y vuelve al básico si falla', async () => {
     if (url.endsWith('/api/tags')) return Response.json({ models: [{ name: 'modelo:prueba' }] });
     if (falla) return new Response('', { status: 500 });
     const enviado = JSON.parse(opciones.body);
-    assert.match(enviado.messages[0].content, /Eres Pipo/);
+    assert.match(enviado.messages[0].content, /Te llamas Pipo/);
     return Response.json({ message: { content: JSON.stringify({ texto: 'Desde el modelo', emocion: 'alegre', accion: 'ninguna', rasgo: 'humor', aprendizaje: '' }) } });
   };
   const cerebro = crearCerebro({ ollama: crearOllama({ pedir }) });
@@ -283,4 +283,20 @@ test('el portal enseña el cuerpo diseñado y nada más de su carpeta', async (t
   for (const ruta of ['cuerpos/tester/cuerpo.py', 'cuerpos/tester/stl/..%2f..%2fREADME.md', 'cuerpos/tester/stl/no.stl', 'cuerpos/otro/visor.html']) {
     assert.equal((await pedir(`/${ruta}`)).status, 404, ruta);
   }
+});
+
+test('solo queda por aprobar lo que ha pasado o lo que le han dicho', async () => {
+  const pedir = async (url) => {
+    if (url.endsWith('/api/tags')) return Response.json({ models: [{ name: 'llama3.2:latest' }] });
+    return Response.json({ message: { content: JSON.stringify({ texto: 'Vale', emocion: 'alegre', accion: 'ninguna', rasgo: 'humor', aprendizaje: 'Los sofás son trampolines' }) } });
+  };
+  const cerebro = crearCerebro({ ollama: crearOllama({ pedir }) });
+  const apunta = async (entrada) => (await cerebro.responder({ ficha: c.nuevaFicha({ nombre: 'Pipo' }), entrada, acciones: ['ninguna'] })).aprendizaje;
+  const dice = (texto) => apunta({ tipo: 'charla', texto });
+  assert.equal(await dice('Hola, ¿cómo vas?'), undefined);
+  assert.equal(await dice('¿me gusta el brócoli?'), undefined);
+  assert.equal(await dice('no me gusta el brócoli'), 'A mi persona no le gusta: el brócoli');
+  assert.equal(await dice('mi perro se llama Toby, ¿y tú?'), 'Me ha dicho: «mi perro se llama Toby»');
+  assert.equal(await dice('recuerda que el lunes voy al médico'), 'Me ha dicho: «el lunes voy al médico»');
+  assert.equal(await apunta({ tipo: 'suceso', suceso: 'caricia', texto: 'Notas una caricia.' }), 'Sé lo que es cuando le acarician');
 });

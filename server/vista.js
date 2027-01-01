@@ -1,9 +1,9 @@
 // Ojos locales: «vista» saca los rasgos de una foto y Ollama la describe. Nada sale del PC.
-import { OJOS } from './cerebro/ollama.js';
+import { gastoOllama, OJOS } from './cerebro/ollama.js';
 
 export class SinVista extends Error {}
 
-export function crearVista({ ojo = 'http://127.0.0.1:4603', ollama = 'http://127.0.0.1:11434', pedir = fetch } = {}) {
+export function crearVista({ ojo = 'http://127.0.0.1:4603', ollama = 'http://127.0.0.1:11434', pedir = fetch, alGastar = () => {} } = {}) {
   const sinVista = () => new SinVista('No puedo mirar ahora. ¿Está en marcha «docker compose up -d»?');
 
   return {
@@ -47,17 +47,21 @@ export function crearVista({ ojo = 'http://127.0.0.1:4603', ollama = 'http://127
           body: JSON.stringify({
             model: OJOS,
             stream: false,
+            think: false, // si se pone a razonar, tarda mucho más
             keep_alive: '10m', // no se queda ocupando memoria para siempre
             options: { num_predict: 90, temperature: 0.2 },
             messages: [{
               role: 'user',
               images: [base64],
-              content: `Eres los ojos de un robot mascota. Contesta en español, hablando en primera persona, con una sola frase corta y sin listas. No adivines nombres de personas.\n${pregunta || '¿Qué ves?'}`,
+              // Instrucción llana: pidiéndole que hiciera de robot, este modelo se inventaba cosas.
+              content: `${pregunta ? `Contesta a esta pregunta sobre la foto: «${pregunta}»` : 'Describe lo que se ve en la foto.'} En español, con una sola frase corta que empiece por «Veo». Di solo lo que se ve, sin inventar. No adivines nombres de personas.`,
             }],
           }),
         });
         if (!r.ok) throw new Error(`respondió ${r.status}`);
-        return String((await r.json()).message?.content ?? '').replace(/\s+/g, ' ').trim() || null;
+        const d = await r.json();
+        alGastar({ ...gastoOllama(d), modelo: OJOS, tipo: 'foto' });
+        return String(d.message?.content ?? '').replace(/\s+/g, ' ').trim() || null;
       } catch (error) {
         console.warn(`Fallo al describir: ${error.message}`);
         return null;

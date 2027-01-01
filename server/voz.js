@@ -32,8 +32,8 @@ export function crearVoz({ boca = 'http://127.0.0.1:4601', oido = 'http://127.0.
       }, 'hablar');
       return Buffer.from(await r.arrayBuffer());
     },
-    async transcribir(audio) {
-      const r = await llamar(`${oido}/transcribe`, { headers: { 'content-type': 'application/octet-stream' }, body: audio }, 'escuchar');
+    async transcribir(audio, pista) {
+      const r = await llamar(`${oido}/transcribe`, { headers: { 'content-type': 'application/octet-stream', ...(pista && { 'x-pista': encodeURIComponent(pista) }) }, body: audio }, 'escuchar');
       return String((await r.json()).texto ?? '').trim();
     },
   };

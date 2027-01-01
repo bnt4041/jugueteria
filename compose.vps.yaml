@@ -13,6 +13,7 @@ services:
       JUGUETERIA_BOCA: http://boca:8100
       JUGUETERIA_OIDO: http://oido:9000
       JUGUETERIA_VISTA: http://vista:8200
+      JUGUETERIA_BUSCADOR: http://buscador:8080
       JUGUETERIA_DOMINIO: ${JUGUETERIA_DOMINIO:-}
     ports:
       # Solo desde el propio servidor: se entra por un túnel SSH.
@@ -47,6 +48,8 @@ services:
   oido:
     ports: !reset []
   vista:
+    ports: !reset []
+  buscador:
     ports: !reset []
 
 volumes:

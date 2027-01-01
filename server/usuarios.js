@@ -46,15 +46,25 @@ export function crearUsuarios(raiz, admin) {
       if (!CORREO.test(correo)) throw new Prohibido('Falta iniciar sesión.');
       cola = cola.catch(() => {}).then(async () => {
         const lista = await leer();
-        if (lista.some((u) => u.correo === correo)) return;
-        lista.push({ correo, desde: new Date().toISOString() });
+        const ahora = new Date();
+        let suyo = lista.find((u) => u.correo === correo);
+        // La última vez se apunta como mucho cada cinco minutos: no hace falta reescribir en cada petición.
+        if (suyo?.ultima && ahora - new Date(suyo.ultima) < 300_000) return;
+        if (!suyo) {
+          lista.push(suyo = { correo, desde: ahora.toISOString() });
+          console.log(`Usuario nuevo: ${correo}`);
+        }
+        suyo.ultima = ahora.toISOString();
         await mkdir(raiz, { recursive: true });
         await writeFile(`${archivo}.tmp`, JSON.stringify(lista, null, 2), 'utf8');
         await rename(`${archivo}.tmp`, archivo);
-        console.log(`Usuario nuevo: ${correo}`);
       });
       await cola;
       return { correo, admin: admins.has(correo) };
+    },
+    /** Todos los que han entrado alguna vez, con quién administra. */
+    async personas() {
+      return (await leer()).map((u) => ({ ...u, admin: admins.has(u.correo) }));
     },
     async registrados() {
       return (await leer()).map((u) => u.correo).filter((c) => !admins.has(c));

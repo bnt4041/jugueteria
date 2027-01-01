@@ -4,7 +4,8 @@ name: jugueteria
 
 services:
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.26
+    pull_policy: missing
     ports:
       - "127.0.0.1:11434:11434"
     environment:
@@ -17,7 +18,8 @@ services:
   # El mismo modelo en otro proceso, solo para interpretar qué se le pide cambiar. Aparte, porque
   # en uno solo la charla y esto se pisan lo ya leído, y releerlo en CPU son decenas de segundos.
   interprete:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.26
+    pull_policy: missing
     ports:
       - "127.0.0.1:4604:11434"
     environment:
@@ -26,6 +28,18 @@ services:
       OLLAMA_NOPRUNE: "true"
     volumes:
       - modelos:/root/.ollama
+    restart: unless-stopped
+
+  # Buscador propio (SearXNG): pregunta a varios buscadores sin decir quién pregunta.
+  buscador:
+    image: searxng/searxng:2026.12.29-66aa12c6f
+    pull_policy: missing
+    ports:
+      - "127.0.0.1:4605:8080"
+    environment:
+      SEARXNG_SECRET: ${BUSCADOR_CLAVE:-solo-red-interna}
+    volumes:
+      - ./buscador/settings.yml:/etc/searxng/settings.yml:ro
     restart: unless-stopped
 
   # Texto a voz (Piper).

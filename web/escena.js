@@ -138,7 +138,7 @@ export function crearEscena(lienzo) {
         const x = cruz(menos(b, a), menos(c, a));
         for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) n[t[i + k] * 3 + j] += x[j];
       }
-      return { ...malla(v, n, t), nombre: p.nombre, color: rgb(PLASTICO[p.color] ?? p.color), copias: p.n };
+      return { ...malla(v, n, t), nombre: p.nombre, color: rgb(PLASTICO[p.color] ?? p.color), copias: p.n, gira: p.gira, bascula: p.bascula };
     });
     const [oy, oz, ox, or] = C.ojo;
     const discos = [1, -1].map((s) => {
@@ -147,7 +147,7 @@ export function crearEscena(lienzo) {
       for (let i = 1; i <= 40; i++) t.push(0, i, i + 1);
       return { ...malla(v, v.map((_, i) => (i % 3 ? 0 : 1)), t), disco: [s * oy, oz, or] };
     });
-    cuerpo = { piezas, discos };
+    cuerpo = { piezas, discos, cuello: C.cuello, eje: C.eje };
   }
 
   // Los ojos se pintan en un lienzo y se pegan en las dos pantallas.
@@ -197,27 +197,45 @@ export function crearEscena(lienzo) {
     else poner(F.caja, por(sitio, escala(c.ancho, c.fondo, alto)), rgb(c.color));
   };
 
+  /** De pie y de cara al robot: piernas, jersey, brazos, cabeza con pelo y ojos. */
+  function persona({ x, y, color }, sim) {
+    const giro = Math.atan2(sim.y - y, sim.x - x), [c, s] = [Math.cos(giro), Math.sin(giro)];
+    // `a`: hacia delante de la persona; `b`: a su izquierda.
+    const en = (a, b) => ({ x: x + a * c - b * s, y: y + a * s + b * c });
+    for (const b of [0.045, -0.045]) cosa({ tipo: 'caja', ...en(0, b), ancho: 0.075, fondo: 0.065, giro, color: '#3b4a63' }, 0, 0.46);
+    cosa({ tipo: 'caja', ...en(0, 0), ancho: 0.11, fondo: 0.19, giro, color }, 0.46, 0.38);
+    for (const b of [0.12, -0.12]) cosa({ tipo: 'caja', ...en(0, b), ancho: 0.055, fondo: 0.05, giro, color }, 0.5, 0.33);
+    cosa({ tipo: 'bola', ...en(0, 0), z: 0.97, r: 0.125, color: '#eab893' });
+    cosa({ tipo: 'bola', ...en(-0.035, 0), z: 1.015, r: 0.125, color: '#5a3b28' });
+    for (const b of [0.042, -0.042]) cosa({ tipo: 'bola', ...en(0.117, b), z: 0.975, r: 0.017, color: '#1f2a37' });
+  }
+
   function robot(sim) {
     const lado = -Math.sign(sim.balanceo) * 0.077;
     const base = cadena(mover(sim.x, sim.y, sim.z), rotar('z', sim.rumbo), rotar('y', -sim.cabeceo), rotar('x', sim.ladeo),
       mover(0, lado, 0), rotar('x', sim.balanceo), mover(0, -lado, 0), escala(0.001, 0.001, 0.001));
+    // El cuello: primero gira a un lado y sobre eso sube o baja (milímetros y grados).
+    const { lado: aLado = 0, alto: arriba = 0 } = sim.cabeza ?? {};
+    const cuello = cuerpo?.cuello ?? 8, eje = cuerpo?.eje ?? 87;
+    const giro = cadena(mover(cuello, 0, 0), rotar('z', aLado * Math.PI / 180), mover(-cuello, 0, 0));
+    const cabeceo = cadena(giro, mover(cuello, 0, eje), rotar('y', -arriba * Math.PI / 180), mover(-cuello, 0, -eje));
     const rueda = (sx, sy) => cadena(mover(50, 0, 37), rotar('y', sx * (sy > 0 ? sim.izq : sim.der)), mover(-50, 0, -37));
     if (!cuerpo) { // sin cuerpo diseñado: una caja con ruedas y cabeza
       poner(F.caja, cadena(base, mover(0, 0, 20), escala(150, 100, 55)), rgb('#f3e6cb'));
-      poner(F.caja, cadena(base, mover(8, 0, 87), escala(52, 104, 60)), rgb('#7fc8b8'));
-      for (const y of [23, -23]) poner(F.bote, cadena(base, mover(34, y, 120), rotar('y', Math.PI / 2), escala(16, 16, 2)), rgb('#1f2a37'));
+      poner(F.caja, cadena(base, cabeceo, mover(8, 0, 87), escala(52, 104, 60)), rgb('#7fc8b8'));
+      for (const y of [23, -23]) poner(F.bote, cadena(base, cabeceo, mover(34, y, 120), rotar('y', Math.PI / 2), escala(16, 16, 2)), rgb('#1f2a37'));
       for (const [sx, sy] of COPIAS[4]) poner(F.bote, cadena(base, escala(sx, sy, 1), rueda(sx, sy), mover(50, 51, 37), rotar('x', -Math.PI / 2), escala(37, 37, 26)), rgb('#3b434d'));
       return;
     }
     for (const p of cuerpo.piezas) {
       for (const [sx, sy] of COPIAS[p.copias]) {
         const sitio = por(base, escala(sx, sy, 1));
-        poner(p, RUEDA.has(p.nombre) ? por(sitio, rueda(sx, sy)) : sitio, p.color);
+        poner(p, RUEDA.has(p.nombre) ? por(sitio, rueda(sx, sy)) : p.bascula ? por(sitio, cabeceo) : p.gira ? por(sitio, giro) : sitio, p.color);
       }
     }
     if (U !== normalP.u) return;
     gl.uniform1i(U.modo, 2);
-    for (const d of cuerpo.discos) { gl.uniform3fv(U.disco, d.disco); poner(d, base); }
+    for (const d of cuerpo.discos) { gl.uniform3fv(U.disco, d.disco); poner(d, por(base, cabeceo)); }
     gl.uniform1i(U.modo, 0);
   }
 
@@ -233,8 +251,11 @@ export function crearEscena(lienzo) {
   function camara(sim, proporcion) {
     const m = sim.mundo;
     if (mira.modo === 'ojos') {
-      const d = [Math.cos(sim.rumbo), Math.sin(sim.rumbo)], z = sim.z + 0.125;
-      return apuntar([sim.x + d[0] * 0.05, sim.y + d[1] * 0.05, z], [sim.x + d[0], sim.y + d[1], z - 0.12 + Math.tan(sim.cabeceo) * 0.95]);
+      // Mira hacia donde apunta la cabeza, no el cuerpo.
+      const { lado = 0, alto = 0 } = sim.cabeza ?? {};
+      const hacia = sim.rumbo + lado * Math.PI / 180, d = [Math.cos(hacia), Math.sin(hacia)], z = sim.z + 0.125;
+      const ojo = [sim.x + d[0] * 0.05, sim.y + d[1] * 0.05, z];
+      return apuntar(ojo, [sim.x + d[0], sim.y + d[1], z + Math.tan(sim.cabeceo + alto * Math.PI / 180 - 0.125) * 0.95]);
     }
     let giro = mira.giro, alto = mira.alto, centro = [0, 0, 0.05], radio = Math.hypot(m.ancho, m.fondo) / 2;
     if (mira.modo === 'seguir') {
@@ -249,7 +270,19 @@ export function crearEscena(lienzo) {
   }
 
   let ultima = null;
-  function dibujar(sim, { rayos, rastro, fondo }) {
+  function dibujar(sim, { mini, ...vista }) {
+    if (mini) {
+      // Lo que ven sus ojos: se pinta en una esquina del lienzo, se copia, y encima va la vista de siempre.
+      const antes = mira.modo;
+      mira.modo = 'ojos';
+      const tam = pintar(sim, { ...vista, rayos: null, ventana: [mini.width, mini.height] });
+      mira.modo = antes;
+      if (tam) mini.getContext('2d').drawImage(lienzo, 0, lienzo.height - tam[1], tam[0], tam[1], 0, 0, mini.width, mini.height);
+    }
+    pintar(sim, vista);
+  }
+
+  function pintar(sim, { rayos, rastro, fondo, ventana }) {
     const m = sim.mundo, w = lienzo.clientWidth, h = lienzo.clientHeight, dpr = Math.min(devicePixelRatio, 2);
     if (!w || !h) return;
     if (lienzo.width !== Math.round(w * dpr) || lienzo.height !== Math.round(h * dpr)) { lienzo.width = Math.round(w * dpr); lienzo.height = Math.round(h * dpr); }
@@ -257,7 +290,8 @@ export function crearEscena(lienzo) {
     const radio = Math.hypot(m.ancho, m.fondo) / 2 + 0.2;
     const luz = apuntar([-3.8, -5, 7.8], [0, 0, 0]);
     const sol = por(new Float32Array([1 / radio, 0, 0, 0, 0, 1 / radio, 0, 0, 0, 0, -2 / 10, 0, 0, 0, -20 / 10, 1]), luz.m);
-    const proporcion = w / h, cam = camara(sim, proporcion), foco = 1 / Math.tan(GIRO), n0 = 0.03, n1 = 30;
+    const [ancho, alto] = ventana ? [Math.min(ventana[0], lienzo.width), Math.min(ventana[1], lienzo.height)] : [lienzo.width, lienzo.height];
+    const proporcion = ventana ? ancho / alto : w / h, cam = camara(sim, proporcion), foco = 1 / Math.tan(GIRO), n0 = 0.03, n1 = 30;
     const lente = new Float32Array([foco / proporcion, 0, 0, 0, 0, foco, 0, 0, 0, 0, (n1 + n0) / (n0 - n1), -1, 0, 0, 2 * n1 * n0 / (n0 - n1), 0]);
     ultima = { cam, proporcion, foco };
 
@@ -272,6 +306,7 @@ export function crearEscena(lienzo) {
       for (const c of m.cosas) cosa(c, altura(m, c.x));
       for (const a of m.adornos) if (!tapa(a)) cosa(a, a.z);
       for (const p of m.pelotas) cosa({ ...p, tipo: 'bola', z: p.r + altura(m, p.x) });
+      for (const p of m.gente ?? []) persona(p, sim);
       if (mira.modo !== 'ojos' || U !== normalP.u) robot(sim);
     };
 
@@ -282,7 +317,7 @@ export function crearEscena(lienzo) {
     todo();
 
     gl.useProgram(normalP.p); U = normalP.u;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, lienzo.width, lienzo.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, ancho, alto);
     gl.clearColor(...fondo, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(U.vista, false, por(lente, cam.m)); gl.uniformMatrix4fv(U.sol, false, sol); gl.uniform3fv(U.camara, cam.ojo);
     gl.uniform1i(U.ojo, 0); gl.uniform1i(U.sombra, 1);
@@ -313,6 +348,7 @@ export function crearEscena(lienzo) {
         plano(v, t, rgb('#2f6fd0'), 0.2);
       }
     });
+    return [ancho, alto];
   }
 
   /** Punto del suelo que hay bajo un píxel del lienzo. */

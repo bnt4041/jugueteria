@@ -48,7 +48,7 @@ body {
 h1, h2, .marca, legend, #titulo-ficha { font-family: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif; font-weight: 600; }
 h2 { font-size: 14px; letter-spacing: 0.01em; margin: 0 0 10px; }
 /* Cifras de instrumento: misma anchura y alineadas. */
-#v-datos dd, .barra b, .rango output, #e-curva text, #e-curva td { font-family: Bahnschrift, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#v-datos dd, .barra b, .rango output { font-family: Bahnschrift, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 
 /* --- Barra lateral ----------------------------------------------------- */
 
@@ -162,6 +162,25 @@ li small.chapa { display: inline-block; }
 .valorar button:hover:not(:disabled), li.bot > button.suelto:hover:not(:disabled) { background: none; color: var(--acento); text-decoration: underline; text-underline-offset: 3px; }
 .valorar form button { border: 1px solid var(--borde); min-height: 32px; padding: 3px 10px; }
 .valorar form { width: 100%; }
+
+/* --- Sesiones de entreno y recetas ------------------------------------- */
+.sesion { align-items: center; margin-bottom: 10px; }
+#s-resumen { flex: 1; min-width: 0; margin: 0; font-size: 13.5px; font-weight: 600; }
+.marcas .chapa.bien { background: var(--tinte); color: var(--tinta); }
+.marcas .chapa.mal { background: var(--coral); color: var(--sobre-acento); }
+.marcas form input { flex: 1; min-width: 0; }
+.sesiones, .recetas, .turnos { list-style: none; margin: 0; padding: 0; }
+.sesiones > li, .recetas > li { border-top: 1px solid var(--linea); padding: 10px 0; }
+.sesiones summary { cursor: pointer; }
+.sesiones summary small { display: block; }
+.turnos { margin: 8px 0; }
+.turnos > li { padding: 8px 0 8px 12px; border-left: 2px solid var(--linea); margin-bottom: 8px; }
+.turnos p { margin: 0 0 2px; }
+.turnos .dicho { color: var(--suave); }
+.recetas > li { display: flex; flex-direction: column; gap: 6px; }
+.recetas label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--suave); }
+.recetas textarea, .recetas select { color: var(--tinta); font-size: 14px; }
+button.suelto { border: 0; background: none; font-size: 12.5px; color: var(--suave); }
 li.bot > button.suelto { display: block; }
 li.bot > button.principal { display: block; margin-top: 6px; font-size: 13px; min-height: 30px; }
 
@@ -228,26 +247,48 @@ meter::-webkit-meter-optimum-value { background: var(--acento); border-radius: 9
 
 /* --- Aula: en una pantalla, el cuarto y la charla; debajo, lo que aprende --- */
 
-body[data-sala="aula"] main { max-width: 1440px; padding: 20px 24px 40px; }
-body[data-sala="aula"] #titulo-pagina { margin-bottom: 12px; font-size: 28px; }
-#aula { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px 24px; align-items: start; }
-#practica { grid-column: span 8; }
-#hablando { grid-column: span 4; }
-#aula > .columna { grid-column: span 4; gap: 0; }
-/* Lo de debajo son apartados de la página, separados por una línea y sin cajas. */
-#aula > .columna > .tarjeta { border: 0; border-top: 1px solid var(--linea); border-radius: 0; padding: 14px 0 18px; background: none; }
-/* 88 px: el título y los márgenes. */
-#practica, #hablando { display: flex; flex-direction: column; height: max(600px, calc(100dvh - 88px)); padding: 12px; }
-#hablando #charla { flex: 1 1 0; height: auto; min-height: 0; }
-#practica > .fila { align-items: center; gap: 6px 14px; font-size: 13px; }
-#practica > .fila label { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--suave); }
-#practica > .fila label select { color: var(--tinta); }
-#v-cambiar { margin-left: auto; }
+body[data-sala="aula"] main { max-width: 1440px; padding: 16px 24px; }
+body[data-sala="aula"] #titulo-pagina { display: none; }
+/* Una sola pantalla: el cuarto a la izquierda y, a la derecha, lo que se hace con él. */
+#aula { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
+#practica, #hablando { display: flex; flex-direction: column; height: max(600px, calc(100dvh - 32px)); padding: 12px; }
+.barra-cuarto { align-items: center; gap: 6px 14px; font-size: 13px; }
+.barra-cuarto label { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--suave); }
+.barra-cuarto label select { color: var(--tinta); }
+#v-preparar { margin-left: auto; }
+#v-preparar[aria-expanded="true"] { background: var(--relleno); }
+#v-completo { margin-left: 0 !important; }
+#v-ajustes { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: 6px; font-size: 13px; }
+#v-ajustes .fila { align-items: center; }
+#hablando .cara { height: 72px; }
+#hablando .cara i { zoom: 0.75; }
+#hablando > .estado { min-height: 20px; margin: 4px 0; }
+#pestanas { display: flex; border-bottom: 1px solid var(--linea); margin-bottom: 10px; }
+#pestanas button { flex: 1; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--suave); min-height: 38px; }
+#pestanas button[aria-selected="true"] { color: var(--tinta); border-bottom-color: var(--acento); font-weight: 600; }
+#p-avisos:not(:empty) { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 2px; border-radius: 99px; background: var(--coral); color: var(--sobre-acento); font-size: 11.5px; line-height: 18px; }
+.pestana { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; scrollbar-width: thin; }
+.pestana > * { flex: none; }
+.pestana > #charla { flex: 1 1 0; height: auto; min-height: 0; }
+.pestana h2 { font-size: 14px; margin: 0 0 8px; }
+.pestana .tarjeta { border: 0; border-top: 1px solid var(--linea); border-radius: 0; padding: 14px 0; background: none; }
+.pestana > .tarjeta:first-child { border-top: 0; padding-top: 0; }
+.pestana > #entrenar { margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--linea); }
+#s-empezar input { flex: 1; min-width: 0; }
+#s-empezar button { margin-left: auto; font-size: 13px; }
+/* Los mandos salen con la pestaña de moverse y a pantalla completa. */
+#aula:not([data-pestana="moverse"]) .mandos { display: none; }
+body.escenario-completo #aula .mandos { display: flex; }
 #v-leccion { margin-top: 10px; padding: 10px 14px; background: var(--tinte); border-radius: 6px; }
 #v-leccion p { margin: 0 0 8px; }
-#v-lienzo { display: block; width: 100%; flex: 1 1 0; min-height: 240px; margin-top: 10px; border-radius: 6px; touch-action: none; cursor: crosshair; }
+#v-ventana { position: relative; display: flex; flex-direction: column; flex: 1 1 0; min-height: 240px; margin-top: 10px; }
+#v-lienzo { display: block; width: 100%; flex: 1 1 0; min-height: 240px; border-radius: 6px; touch-action: none; cursor: crosshair; }
+/* Lo que ve él, en una esquina. */
+#v-mini { position: absolute; right: 8px; bottom: 8px; width: min(36%, 240px); margin: 0; border: 2px solid var(--tinta); border-radius: 6px; overflow: hidden; background: var(--papel); pointer-events: none; }
+#v-mini canvas { display: block; width: 100%; height: auto; }
+#v-mini figcaption { position: absolute; left: 4px; top: 4px; padding: 0 6px; border-radius: 4px; background: var(--papel); font-size: 11px; }
 #practica .nota { margin: 6px 0 0; font-size: 12px; }
-#v-datos { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 4px 0 10px; font-size: 13px; }
+#v-datos { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; font-size: 13px; }
 #v-datos div { display: flex; gap: 6px; min-width: 104px; }
 #v-datos dt { color: var(--suave); }
 #v-datos dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -260,19 +301,12 @@ body[data-sala="aula"] #titulo-pagina { margin-bottom: 12px; font-size: 28px; }
 #v-mandos [data-tecla="atras"] { grid-area: 2 / 2; }
 #v-mandos [data-tecla="derecha"] { grid-area: 2 / 3; }
 #v-solo { grid-area: 1 / 4 / 3; align-self: stretch; margin-left: 10px; padding: 6px 16px; }
+.mandos { margin-top: 8px; }
 #v-resultado { min-height: 32px; margin-top: 6px; align-items: center; font-size: 13px; }
 
 #entrenar p { margin: 0 0 12px; }
 #entrenar .nota { margin: 12px 0 0; }
 #entrenar .fila label { display: flex; align-items: center; gap: 8px; }
-#e-curva svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
-#e-curva text { font-size: 11px; fill: var(--suave); }
-#e-curva .guia { stroke: var(--linea); }
-#e-curva .linea { fill: none; stroke: var(--acento); stroke-width: 2; stroke-linejoin: round; }
-#e-curva .marca circle { fill: var(--acento); stroke: var(--papel); stroke-width: 2; }
-#e-curva .marca text { fill: var(--tinta); font-weight: 600; }
-#e-curva details { font-size: 13px; margin: 6px 0 12px; max-height: 200px; overflow-y: auto; }
-#e-curva td, #e-curva th { text-align: left; padding: 2px 18px 2px 0; font-variant-numeric: tabular-nums; }
 
 /* --- Cuerpo ------------------------------------------------------------ */
 
@@ -298,6 +332,49 @@ body[data-sala="aula"] #titulo-pagina { margin-bottom: 12px; font-size: 28px; }
 #reaccion { min-height: 60px; margin: 12px 0; }
 #reaccion li { list-style: none; }
 
+/* --- Administración ---------------------------------------------------- */
+
+nav button.admin:first-of-type { margin-top: 14px; }
+body[data-sala="ia"] main, body[data-sala="consumo"] main, body[data-sala="registros"] main { max-width: 1040px; }
+body[data-sala="taller"] #traer:not([hidden]) { margin-bottom: 28px; }
+#traer h2, #traer p { margin: 0; }
+code { font-size: 0.92em; background: var(--relleno); border-radius: 4px; padding: 0 4px; }
+.ancha { grid-column: 1 / -1; }
+details.ancha summary { cursor: pointer; font-weight: 600; }
+details.ancha label { display: flex; gap: 8px; align-items: center; margin: 12px 0 0; }
+#ia-lee { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Consolas, monospace; background: var(--campo); border: 1px solid var(--linea); border-radius: 6px; padding: 12px; margin: 10px 0 0; max-height: 420px; overflow-y: auto; }
+#ia-servicios li b { min-width: 120px; font-weight: 600; }
+#ia h3 { font-size: 14px; margin: 14px 0 0; }
+#ia-modelos small { flex: none; color: var(--suave); }
+#ia-bajar { margin-top: 12px; }
+#ia-bajar input { flex: 1; min-width: 0; }
+.aviso { margin: 0; padding: 8px 12px; border: 1px solid var(--coral); border-radius: 6px; font-size: 13.5px; }
+.proveedor { border-top: 1px solid var(--linea); padding: 8px 0; }
+.proveedor summary { cursor: pointer; }
+.proveedor summary b { font-weight: 600; }
+.proveedor form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.proveedor .nota { overflow-wrap: anywhere; }
+.proveedor .fila input, #u-precios input { flex: 1; min-width: 0; }
+.filas { list-style: none; margin: 8px 0 0; padding: 0; }
+.filas li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linea); }
+.filas li:first-child { border-top: 0; }
+#ia-robots li > span { flex: 1; min-width: 110px; overflow-wrap: anywhere; }
+#ia-robots li > input { flex: 1 1 100%; min-width: 0; }
+#u-precios form { width: 100%; align-items: center; }
+#u-precios form > span { flex: 1 1 100%; overflow-wrap: anywhere; }
+#u-precios label { display: flex; flex: 1; gap: 6px; align-items: center; min-width: 120px; font-size: 13px; }
+.total { font-size: 20px; margin: 14px 0 4px; }
+#registros > .tarjeta + .tarjeta, #consumo > .tarjeta + .tarjeta { margin-top: 16px; }
+.rueda { overflow-x: auto; }
+#registros table, #consumo table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+#registros th, #registros td, #consumo th, #consumo td { text-align: left; padding: 6px 14px 6px 0; border-top: 1px solid var(--linea); vertical-align: top; }
+#registros th, #consumo th { border-top: 0; color: var(--suave); font-weight: 500; }
+#consumo .cifra { text-align: right; font-variant-numeric: tabular-nums; }
+#registros td button.suelto { border: 0; background: none; padding: 0; min-height: 0; margin-right: 8px; color: var(--acento); font-weight: 500; }
+#r-entradas { list-style: none; margin: 0; padding: 0; }
+#r-entradas li { padding: 10px 0; border-top: 1px solid var(--linea); overflow-wrap: anywhere; }
+.r-meta { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--suave); font-size: 12.5px; }
+
 /* --- Pantallas estrechas ----------------------------------------------- */
 
 @media (max-width: 1380px) {
@@ -321,8 +398,23 @@ body[data-sala="aula"] #titulo-pagina { margin-bottom: 12px; font-size: 28px; }
   nav { order: 4; flex-direction: row; width: 100%; margin: 0; overflow-x: auto; }
   nav button { flex: 1 0 auto; justify-content: center; padding: 2px 6px; }
   nav svg { display: none; }
-  .ajustes { order: 5; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; margin: 0; padding: 0 4px; }
+  .ajustes { order: 5; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; width: 100%; margin: 0; padding: 0 4px; }
   main, body[data-sala="aula"] main { padding: 16px 12px 32px; }
   #titulo-pagina, body[data-sala="aula"] #titulo-pagina { font-size: 26px; margin-bottom: 12px; }
   #v-cambiar { margin-left: 0; }
 }
+
+/* Personas puestas en el cuarto: cada etiqueta lleva el color de su jersey. */
+#v-gente { align-items: center; }
+#v-gente input { width: 140px; }
+#v-personas button { border-width: 2px; }
+
+@media (max-width: 900px) {
+  #aula { grid-template-columns: minmax(0, 1fr); }
+  #practica { height: 46dvh; min-height: 330px; }
+  #hablando { height: 80dvh; min-height: 520px; }
+  #v-lienzo, #v-ventana { min-height: 160px; }
+  .barra-cuarto label:first-child, #v-completo { display: none; }
+}
+/* En el Aula la videollamada flota sobre el cuarto, para no tapar las pestañas. */
+@media (min-width: 901px) { body[data-sala="aula"] #hablando[data-llamada] #pantalla { right: 464px; } }
