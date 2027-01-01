@@ -1,10 +1,10 @@
 // Lo que le han enseñado a hacer cuando le dicen algo: de unas palabras a un movimiento.
 import { plano } from './cuerpo.js';
 
-export const ENSENABLES = ['ir_punto', 'ir_puerta', 'ir_ventana', 'ir_base', 'ir_pelota', 'jugar_pelota', 'pasear', 'ninguna'];
+export const ENSENABLES = ['ir_punto', 'ir_puerta', 'ir_ventana', 'ir_base', 'ir_pelota', 'jugar_pelota', 'traer_pelota', 'pasear', 'ninguna'];
 
 /** Movimientos que necesitan algo que solo hay en el cuarto. */
-export const SOLO_CUARTO = { ir_puerta: 'puerta', ir_ventana: 'ventana', ir_base: 'base', ir_pelota: 'pelota', jugar_pelota: 'pelota' };
+export const SOLO_CUARTO = { ir_puerta: 'puerta', ir_ventana: 'ventana', ir_base: 'base', ir_pelota: 'pelota', jugar_pelota: 'pelota', traer_pelota: 'pelota' };
 
 /** Un sitio solo vale en el escenario donde se enseñó; la puerta y la pelota, solo en el cuarto. */
 export function valeEn(orden, escenario) {
@@ -17,7 +17,8 @@ const RELLENO = new Set(('a al el la los las un una unos unas de del y o que por
   + 'tambien hacia hasta en te me mi tu lo se ve vete ven muevete mueve ponte pon vuelve acercate vaya quiero puedes').split(' '));
 const VERBO = /\b(ve|vete|ven|muevete|mueve|ponte|pon|vuelve|acercate|vaya)\b/;
 
-const palabras = (frase) => plano(frase).match(/[a-z0-9]+/g) ?? [];
+// «De nuevo» y «otra vez» piden repetir lo mismo: no cambian la orden.
+const palabras = (frase) => plano(frase).replace(/\b(de nuevo|otra vez|una vez mas)\b/g, ' ').match(/[a-z0-9]+/g) ?? [];
 export const frasear = (frase) => palabras(frase).join(' ');
 
 export function claves(frase, nombre = '') {

@@ -1,11 +1,23 @@
 // Los mandos del entorno virtual: conducir, dejarle ir solo, entrenar y ver cómo va.
-import { aPorLaPelota, aPunto, crearMundo, crearSim, decidir, empujar, enMeta, ESCENARIOS, estilo, hueco, IMPORTADOS, LIMITE, mirar, paso, registrarEscenario, VISTA } from './simulador.js';
+import { aPorLaPelota, aPunto, cabePersona, crearMundo, crearSim, decidir, empujar, enMeta, ESCENARIOS, estilo, hueco, IMPORTADOS, LIMITE, MAX_PERSONAS, mirar, paso, ponerPersonas, registrarEscenario, sitioPersona, VISTA } from './simulador.js';
 import { crearEscena } from './escena.js';
 
 const $ = (s) => document.querySelector(s);
 const TECLAS = { ArrowUp: 'avanzar', w: 'avanzar', ArrowDown: 'atras', s: 'atras', ArrowLeft: 'izquierda', a: 'izquierda', ArrowRight: 'derecha', d: 'derecha' };
 const SITIO = { ir_puerta: 'puerta', ir_ventana: 'ventana', ir_base: 'base' };
-const PELOTA = { ir_pelota: 0, jugar_pelota: 3 }; // toques que le da
+const PELOTA = { ir_pelota: 0, jugar_pelota: 3, traer_pelota: 0 }; // toques que le da
+// La cabeza, en grados: [a un lado (+ izquierda), arriba (+) o abajo]. Los topes son los de sus servos.
+const MIRADA = { mirar_arriba: [0, 25], mirar_abajo: [0, -20], mirar_izquierda: [70, 0], mirar_derecha: [-70, 0], mirar_frente: [0, 0] };
+// Gestos: cuánto dura cada postura (s) y cuáles son.
+const GESTOS = {
+  asentir: [0.25, [[0, 18], [0, -16], [0, 18], [0, -16], [0, 18], [0, -16]]],
+  negar: [0.3, [[35, 0], [-35, 0], [35, 0], [-35, 0], [35, 0], [-35, 0]]],
+  mirar_lados: [1.1, [[70, 0], [-70, 0]]],
+};
+// Cómo lleva la cabeza según se sienta, cuando no está haciendo otra cosa.
+const POSTURA = { alegre: [0, 10], curioso: [18, 12], sorprendido: [0, 25], triste: [0, -18], cansado: [0, -20], timido: [-25, -12] };
+const SERVO = 140; // grados por segundo
+const JERSEY = ['#d9534a', '#4f9d8f', '#8b7bb8', '#e2a93b']; // uno por persona, para distinguirlas
 const PASO = 1 / 60;
 const numero = (x, d = 0) => x.toLocaleString('es', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -13,10 +25,16 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
   const lienzo = $('#v-lienzo'), escena = crearEscena(lienzo);
   let bot = null, visible = false, cuerpoPuesto = null;
   let escenario = 'casa', semilla = 0, sim = null;
-  let modo = 'quieto'; // quieto, manual, solo o ensayo (mientras entrena)
+  let modo = 'quieto'; // quieto, manual, solo, ensayo (mientras entrena), baile o giro
+  let compas = 0, girado = 0, rumboAntes = 0; // por dónde va el baile o la media vuelta
   let orden = { avance: 0, giro: 0 }, pasos = 0, sobra = 0, antes = 0, sucio = true;
   let rastro = [], rayos = null, resultado = null, paseo = 0, gesto = null;
-  let taller = null; // entrenamiento en marcha: { hilo, curva, pesos }
+  let mirada = null; // hacia dónde le han pedido mirar, hasta que se hable de otra cosa
+  let cabecear = null; // gesto en marcha: { tipo, t }
+  let gente = []; // las personas puestas: { nombre, color, x, y }
+  let encara = null; // a quién se está girando para mirarle
+  let alLlegar = null; // a quién mirar cuando llegue
+  let taller = null; // entrenamiento en marcha: { hilo, rondas, va, pesos }
   let propuesta = null; // lo entrenado que espera a que alguien lo apruebe
   let juego = null; // yendo a por la pelota
   let ruta = null; // yendo a un sitio enseñado
@@ -34,10 +52,69 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
     const mundo = crearMundo(escenario, semilla || 1, { variar: semilla > 0 });
     if (meta) mundo.meta = meta;
     sim = crearSim(mundo);
+    sim.cabeza = { lado: 0, alto: 0 };
+    mirada = null; cabecear = null; encara = null; alLlegar = null;
+    colocarGente();
     rastro = []; resultado = null; gesto = null; juego = null; ruta = null; orden = { avance: 0, giro: 0 };
     sucio = true;
   }
-  function parar() { dejarPelota(); ruta = null; modo = 'quieto'; paseo = 0; orden = { avance: 0, giro: 0 }; pulsadas.clear(); }
+  function parar() { dejarPelota(); ruta = null; encara = null; alLlegar = null; modo = 'quieto'; paseo = 0; orden = { avance: 0, giro: 0 }; pulsadas.clear(); }
+  // --- Personas ---
+  const clave = () => `gente:${bot.id}`;
+  function guardarGente() {
+    try { localStorage.setItem(clave(), JSON.stringify(gente)); } catch { /* sin almacén: duran hasta recargar */ }
+  }
+  function leerGente() {
+    try {
+      const lista = JSON.parse(localStorage.getItem(clave()) ?? '[]');
+      return lista.filter((p) => typeof p?.nombre === 'string' && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, MAX_PERSONAS);
+    } catch { return []; }
+  }
+  /** Cada una en su sitio; si ahí ahora hay un mueble, en otro. */
+  function colocarGente() {
+    const puestas = [];
+    for (const p of gente) {
+      ponerPersonas(sim.mundo, puestas);
+      const sitio = cabePersona(sim.mundo, p, sim) ? p : sitioPersona(sim.mundo, sim);
+      if (sitio) puestas.push({ ...p, x: sitio.x, y: sitio.y });
+    }
+    ponerPersonas(sim.mundo, puestas);
+    sucio = true;
+  }
+  function pintarGente() {
+    $('#v-personas').replaceChildren(...gente.map((p) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `${p.nombre} ✕`, title: `Quitar a ${p.nombre}` });
+      b.style.borderColor = p.color;
+      b.onclick = () => { gente = gente.filter((x) => x !== p); parar(); guardarGente(); colocarGente(); pintarGente(); };
+      return b;
+    }));
+    $('#v-persona-mas').disabled = gente.length >= MAX_PERSONAS;
+  }
+  function anadirPersona(nombre) {
+    if (!sim || gente.length >= MAX_PERSONAS) return;
+    ponerPersonas(sim.mundo, gente);
+    const sitio = sitioPersona(sim.mundo, sim);
+    if (!sitio) return;
+    const color = JERSEY.find((c) => !gente.some((p) => p.color === c));
+    gente = [...gente, { nombre: nombre.trim().slice(0, 24) || `Persona ${gente.length + 1}`, color, ...sitio }];
+    guardarGente(); colocarGente(); pintarGente();
+  }
+  /** Hacia dónde queda un punto, en grados desde donde apunta el cuerpo (+ izquierda). */
+  const rumboA = (p) => { const a = Math.atan2(p.y - sim.y, p.x - sim.x) - sim.rumbo; return Math.atan2(Math.sin(a), Math.cos(a)) * 180 / Math.PI; };
+  const tope = (x) => Math.max(-70, Math.min(70, x));
+  /** La persona que tiene delante y cerca, si la hay. */
+  function delante() {
+    if (!bot.cuerpo.camara) return null;
+    const lejos = (p) => Math.hypot(p.x - sim.x, p.y - sim.y);
+    return gente.filter((p) => lejos(p) < 1.6 && Math.abs(rumboA(p)) <= 70).sort((a, b) => lejos(a) - lejos(b))[0] ?? null;
+  }
+  /** Mirar a alguien: si le queda muy atrás para el cuello, primero gira el cuerpo. */
+  function mirarA(p) {
+    if (bot.cuerpo.ruedas && !sim.volcado && Math.abs(rumboA(p)) > 60) { encara = p; modo = 'encarar'; compas = 0; }
+    else mirada = p;
+    sucio = true;
+  }
+
   // Al dejar la pelota, la meta vuelve a ser la de antes.
   function dejarPelota() { if (juego) sim.mundo.meta = juego.meta; juego = null; }
 
@@ -47,6 +124,9 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
     if (!sim || sim.volcado) montar();
     if (meta) sim.mundo.meta = { x: meta.x, y: meta.y, nombre: meta.nombre, radio: sim.mundo.meta.radio };
     else if (enMeta(sim)) montar(true);
+    encara = null;
+    // Si el destino es junto a alguien, al llegar le mira.
+    alLlegar = meta ? gente.find((p) => Math.hypot(p.x - meta.x, p.y - meta.y) < 0.45) ?? null : null;
     Object.assign(sim, { choques: 0, tiempo: 0, recorrido: 0 });
     rastro = []; resultado = null; gesto = null; modo = 'solo'; sucio = true;
     pintar();
@@ -60,25 +140,72 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
     return sim.mundo.meta;
   }
 
+  // Ocho tiempos de medio segundo: a un lado, al otro, un pasito adelante y otro atrás.
+  const BAILE = [[0, 1], [0, -1], [0, -1], [0, 1], [0.35, 0], [-0.35, 0], [0, 1], [0, 1]];
+  function moverse(que) {
+    parar();
+    if (sim.volcado) montar();
+    modo = que; compas = 0; girado = 0; rumboAntes = sim.rumbo; resultado = null;
+    gesto = 'alegre'; sucio = true;
+    ponerOjos(); pintar();
+  }
+  function finDelMovimiento(g = null) {
+    parar(); gesto = g; ponerOjos(); pintar();
+  }
+
   function acabar(llego) {
     if (modo === 'ensayo') { ensayar(); return; }
+    if (modo === 'baile' || modo === 'giro') { finDelMovimiento('triste'); return; }
     if (llego && paseo > 1) { paseo--; irSolo(alAzar()); ruta = {}; return; }
     resultado = { escenario, llego, choques: sim.choques, segundos: Math.round(sim.tiempo * 10) / 10, volcado: sim.volcado, solo: modo === 'solo' && !juego && !leccion, juego: juego && { ...juego } };
     gesto = sim.volcado || !llego ? 'triste' : 'alegre';
-    parar(); ponerOjos(); pintar();
+    const quien = llego ? alLlegar : null;
+    parar();
+    if (quien) mirarA(quien);
+    ponerOjos(); pintar();
   }
+
+  // --- Cabeza ---
+  /** Dónde debería tener ahora la cabeza. */
+  function postura() {
+    if (modo === 'baile') return [compas % 40 < 20 ? 30 : -30, compas % 20 < 10 ? 18 : -10];
+    if (modo !== 'quieto') return [0, 0]; // en marcha o girándose mira al frente
+    if (cabecear) {
+      const [dura, pasos] = GESTOS[cabecear.tipo];
+      return pasos[Math.floor(cabecear.t / dura)] ?? [0, 0];
+    }
+    const ultimo = bot.charla.at(-1), emocion = gesto ?? (ultimo?.quien === 'bot' ? ultimo.emocion : null);
+    if (Array.isArray(mirada)) return mirada;
+    // A las personas se les mira a la cara, que desde el suelo es todo lo arriba que llega.
+    const persona = mirada ?? (['triste', 'cansado', 'timido'].includes(emocion) ? null : delante());
+    if (persona) return [Math.round(tope(rumboA(persona))), 25];
+    return POSTURA[emocion] ?? [0, 0];
+  }
+  /** Los servos no saltan: se acercan a su sitio poco a poco. */
+  function moverCabeza(dt) {
+    if (modo !== 'quieto') { mirada = null; cabecear = null; }
+    if (cabecear && (cabecear.t += dt) >= GESTOS[cabecear.tipo][0] * GESTOS[cabecear.tipo][1].length) cabecear = null;
+    const [lado, alto] = postura(), paso = SERVO * dt, c = sim.cabeza;
+    c.lado += Math.max(-paso, Math.min(paso, lado - c.lado));
+    c.alto += Math.max(-paso, Math.min(paso, alto - c.alto));
+  }
+  const cabezaEnSuSitio = () => {
+    const [lado, alto] = postura();
+    return !cabecear && sim.cabeza.lado === lado && sim.cabeza.alto === alto;
+  };
 
   // --- Tiempo ---
   function tic(ahora) {
     if (!visible) return;
     requestAnimationFrame(tic);
     sobra = Math.min(0.1, sobra + (ahora - antes) / 1000); antes = ahora;
-    const quieto = modo === 'quieto' && !sim.v && !sim.w && !sim.balanceo && !sim.balanceoV && sim.mundo.pelotas.every((p) => !p.vx && !p.vy);
+    const quieto = modo === 'quieto' && !sim.v && !sim.w && !sim.balanceo && !sim.balanceoV && sim.mundo.pelotas.every((p) => !p.vx && !p.vy) && cabezaEnSuSitio();
     if (quieto) sobra = 0;
     for (; sobra >= PASO; sobra -= PASO) {
       if (pasos++ % 3 === 0) mandar();
       const choques = sim.choques;
       paso(sim, orden, PASO);
+      moverCabeza(PASO);
       if (sim.choques > choques || Math.abs(sim.balanceo) > 0.08) sobresalto();
       if (pasos % 6 === 0 && !sim.volcado && Math.hypot(sim.x - (rastro.at(-1)?.[0] ?? 9), sim.y - (rastro.at(-1)?.[1] ?? 9)) > 0.03) rastro = [...rastro.slice(-400), [sim.x, sim.y]];
       const rodando = modo === 'solo' || modo === 'ensayo';
@@ -92,7 +219,9 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
     sucio = false;
     rayos = mirar(sim, bot.cuerpo.camara);
     const fondo = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).slice(0, 3).map((x) => x / 255);
-    escena.dibujar(sim, { fondo, rastro, rayos: $('#v-rayos').checked && bot.cuerpo.camara ? rayos : null });
+    const verOjos = bot.cuerpo.camara && escena.mira.modo !== 'ojos';
+    $('#v-mini').hidden = !verOjos;
+    escena.dibujar(sim, { fondo, rastro, rayos: $('#v-rayos').checked && bot.cuerpo.camara ? rayos : null, mini: verOjos ? $('#v-mini canvas') : null });
     datos();
   }
 
@@ -103,6 +232,20 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
       for (const k of ['avance', 'giro']) orden[k] += (quiere[k] - orden[k]) * (quiere[k] ? 0.3 : 0.5);
       if (!pulsadas.size && Math.abs(orden.avance) + Math.abs(orden.giro) < 0.02) { orden = { avance: 0, giro: 0 }; modo = 'quieto'; }
     } else if (modo === 'quieto') orden = { avance: 0, giro: 0 };
+    else if (modo === 'encarar') {
+      const falta = rumboA(encara);
+      orden = { avance: 0, giro: Math.max(-1, Math.min(1, falta / 40)) };
+      if (Math.abs(falta) < 15 || ++compas > 120) { const quien = encara; parar(); mirarA(quien); if (modo === 'encarar') { parar(); mirada = quien; } }
+    } else if (modo === 'baile') {
+      const [avance, giro] = BAILE[Math.floor(compas / 10) % BAILE.length];
+      orden = { avance, giro };
+      if (++compas >= 200) finDelMovimiento(); // diez segundos
+    } else if (modo === 'giro') {
+      girado += Math.abs(Math.atan2(Math.sin(sim.rumbo - rumboAntes), Math.cos(sim.rumbo - rumboAntes)));
+      rumboAntes = sim.rumbo;
+      orden = { avance: 0, giro: 1 };
+      if (girado >= Math.PI - 0.2 || ++compas > 100) finDelMovimiento();
+    }
     else if (juego) orden = aPorLaPelota(sim, juego, pesos(), opciones(), orden);
     else orden = ruta ? aPunto(sim, ruta, pesos(), opciones(), orden) : decidir(sim, pesos(), opciones(), orden);
   }
@@ -143,6 +286,7 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
   const veces = (n) => (n === 1 ? 'un choque' : `${n} choques`);
   function frase(r) {
     if (r.volcado) return `${bot.nombre} ha volcado.`;
+    if (r.juego?.hacia) return r.llego ? 'Ha llevado la pelota.' : `${bot.nombre} no ha conseguido llevar la pelota.`;
     if (r.juego?.quiere) return r.juego.toques ? `Ha jugado con la pelota: ${r.juego.toques === 1 ? 'un toque' : `${r.juego.toques} toques`}.` : `${bot.nombre} no ha llegado a tocar la pelota.`;
     if (r.juego) return r.llego ? 'Ha llegado hasta la pelota.' : `${bot.nombre} no ha conseguido llegar a la pelota.`;
     if (!r.llego) return `${bot.nombre} no ha conseguido llegar en ${LIMITE} segundos${r.choques ? ` (${veces(r.choques)})` : ''}.`;
@@ -192,62 +336,22 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
     $('#e-parar').hidden = !entrenando;
     $('#e-olvidar').hidden = entrenando || Boolean(propuesta) || !aprendido();
     $('#e-decidir').hidden = !propuesta;
-    $('#e-ir').textContent = aprendido() ? 'Seguir entrenando' : 'Entrenar';
+    $('#e-ir').textContent = aprendido() ? 'Seguir practicando' : 'Practicar';
     const donde = `«${ESCENARIOS[escenario].nombre}»`;
     let texto;
     if (entrenando) {
-      const u = taller.curva.at(-1);
+      const u = taller.va;
       texto = u ? `Ronda ${u.ronda} de ${taller.rondas}. ${numero(u.intentos)} intentos.` : 'Mirando qué sabe hacer ahora…';
     } else if (propuesta) {
       const { antes: a, ahora: b } = propuesta;
-      texto = `En sitios que no había visto, antes llegaba sin chocar ${a.limpio} de cada 100 veces y ahora ${b.limpio}.${b.limpio <= a.limpio ? ' No ha mejorado: mejor descartarlo.' : ''}`;
+      // El examen son 100 sitios: por menos de cinco no se distingue de la suerte.
+      const mejora = b.limpio - a.limpio;
+      const veredicto = mejora >= 5 ? 'Ha mejorado.' : mejora > -5 ? 'Se ha quedado como estaba: mejor descartarlo.' : 'Ha empeorado: mejor descartarlo.';
+      texto = `${veredicto} En sitios que no había visto, antes llegaba sin chocar ${a.limpio} de cada 100 veces y ahora ${b.limpio}.`;
     } else if (aprendido()) texto = `En ${donde} llega sin chocar ${aprendido().limpio} de cada 100 veces, tras ${numero(aprendido().intentos)} intentos.`;
-    else texto = `En ${donde} aún no ha entrenado.`;
+    else texto = `En ${donde} aún no ha practicado.`;
     $('#e-estado').textContent = texto;
-    curva(taller?.curva ?? propuesta?.curva);
     sucio = true;
-  }
-
-  // --- Curva de aprendizaje ---
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = (tipo, atributos, texto) => {
-    const n = document.createElementNS(NS, tipo);
-    for (const [k, v] of Object.entries(atributos)) n.setAttribute(k, v);
-    if (texto !== undefined) n.textContent = texto;
-    return n;
-  };
-  function curva(puntos) {
-    const caja = $('#e-curva');
-    caja.hidden = !(puntos?.length > 1);
-    if (caja.hidden) return;
-    const total = Math.max(puntos.at(-1).ronda, taller?.rondas ?? 0), W = 340, H = 150, x0 = 38, x1 = W - 10, y0 = H - 24, y1 = 10;
-    const x = (r) => x0 + (x1 - x0) * r / total, y = (v) => y0 - (y0 - y1) * v / 100;
-    const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `De ${puntos[0].limpio} a ${puntos.at(-1).limpio} por ciento de llegadas sin chocar` });
-    for (const v of [0, 50, 100]) g.append(svg('line', { x1: x0, x2: x1, y1: y(v), y2: y(v), class: 'guia' }), svg('text', { x: x0 - 6, y: y(v) + 4, 'text-anchor': 'end' }, `${v} %`));
-    g.append(svg('text', { x: x0, y: H - 6 }, 'Ronda 0'), svg('text', { x: x1, y: H - 6, 'text-anchor': 'end' }, `Ronda ${total}`));
-    g.append(svg('polyline', { points: puntos.map((p) => `${x(p.ronda)},${y(p.limpio)}`).join(' '), class: 'linea' }));
-    const marca = svg('g', { class: 'marca' }), raya = svg('line', { y1, y2: y0, class: 'guia' }), bolita = svg('circle', { r: 4 }), rotulo = svg('text', { y: y1 + 10 });
-    marca.append(raya, bolita, rotulo); g.append(marca);
-    const senalar = (p) => {
-      bolita.setAttribute('cx', x(p.ronda)); bolita.setAttribute('cy', y(p.limpio));
-      raya.setAttribute('x1', x(p.ronda)); raya.setAttribute('x2', x(p.ronda));
-      const derecha = x(p.ronda) > W / 2;
-      rotulo.setAttribute('x', x(p.ronda) + (derecha ? -8 : 8)); rotulo.setAttribute('text-anchor', derecha ? 'end' : 'start');
-      rotulo.setAttribute('y', p.limpio > 70 ? y0 - 8 : y1 + 10);
-      rotulo.textContent = `Ronda ${p.ronda}: ${p.limpio} %`;
-    };
-    senalar(puntos.at(-1));
-    g.onpointermove = (e) => {
-      const r = g.getBoundingClientRect(), quiere = ((e.clientX - r.left) / r.width * W - x0) / (x1 - x0) * total;
-      senalar(puntos.reduce((a, b) => (Math.abs(b.ronda - quiere) < Math.abs(a.ronda - quiere) ? b : a)));
-    };
-    g.onpointerleave = () => senalar(puntos.at(-1));
-    $('#e-dibujo').replaceChildren(g);
-    $('#e-tabla').replaceChildren(...puntos.map((p) => {
-      const tr = document.createElement('tr');
-      tr.append(...[p.ronda, `${p.limpio} %`].map((t) => Object.assign(document.createElement('td'), { textContent: t })));
-      return tr;
-    }));
   }
 
   // --- Entrenar ---
@@ -257,21 +361,21 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
   }
   function entrenar() {
     const hilo = new Worker('/entrenador.js', { type: 'module' }), rondas = Number($('#e-rondas').value);
-    taller = { hilo, rondas, curva: [], pesos: aprendido()?.pesos ?? null };
+    taller = { hilo, rondas, va: null, pesos: aprendido()?.pesos ?? null };
     const previos = aprendido()?.intentos ?? 0;
     hilo.onmessage = ({ data }) => {
       if (taller?.hilo !== hilo) return;
       if (data.progreso) {
         const { pesos: p, ...punto } = data.progreso;
-        taller.pesos = p; taller.curva.push(punto);
+        taller.pesos = p; taller.va = punto;
       } else {
-        propuesta = { ...data.fin, intentos: previos + data.fin.intentos, curva: taller.curva };
+        propuesta = { ...data.fin, intentos: previos + data.fin.intentos };
         dejarDeEntrenar();
         semilla = 0; montar();
       }
       pintar();
     };
-    hilo.onerror = () => { dejarDeEntrenar(); pintar(); $('#e-estado').textContent = 'El entrenamiento ha fallado. Recarga la página y prueba otra vez.'; };
+    hilo.onerror = () => { dejarDeEntrenar(); pintar(); $('#e-estado').textContent = 'La práctica ha fallado. Recarga la página y prueba otra vez.'; };
     hilo.postMessage({ escenario, plano: IMPORTADOS.get(escenario), rondas, opciones: opciones(), pesos: aprendido()?.pesos ?? null, semilla: Math.floor(Math.random() * 1e6) });
     ensayar(); pintar();
   }
@@ -342,6 +446,13 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
     escenario = nuevo.id; semilla = 0; parar(); montar(); pintar();
   };
   $('#v-escenario').onchange = (e) => { escenario = e.target.value; semilla = 0; parar(); montar(); pintar(); };
+  $('#v-gente').onsubmit = (e) => {
+    e.preventDefault();
+    if (taller) return;
+    const campo = e.target.elements.nombre;
+    anadirPersona(campo.value);
+    campo.value = '';
+  };
   $('#v-cambiar').onclick = () => { semilla = 1 + Math.floor(Math.random() * 1e6); parar(); montar(); pintar(); };
   $('#v-empezar').onclick = () => { parar(); montar(); pintar(); };
   $('#v-solo').onclick = () => { if (modo === 'solo') { parar(); pintar(); } else irSolo(); };
@@ -411,7 +522,7 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
       if (ficha.id !== bot?.id) {
         dejarDeEntrenar();
         propuesta = null; leccion = null; semilla = 0;
-        bot = ficha; montar();
+        bot = ficha; gente = leerGente(); montar(); pintarGente();
       }
       bot = ficha;
       $('#e-parar').disabled = false;
@@ -421,11 +532,30 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
     },
     ocultar() { completo(false); visible = false; pulsadas.clear(); },
     /** Dónde está ahora y cómo está montado: va con lo que se le dice. */
-    donde: () => ({ escenario, semilla, ...(sim && { en: { x: sim.x, y: sim.y } }) }),
+    donde: () => ({ escenario, semilla, ...(sim && { en: { x: sim.x, y: sim.y }, gente: (sim.mundo.gente ?? []).map(({ nombre, x, y }) => ({ nombre, x, y })) }) }),
     /** Lo que el bot ha decidido hacer al hablar con él. Nunca le cambia de escenario. */
     hacer(accion, punto) {
-      if (taller || propuesta || !bot?.cuerpo.ruedas || accion === 'ninguna') return;
+      if (taller || propuesta || !sim) return;
+      mirada = null; cabecear = null; sucio = true;
+      if (accion === 'mirar_persona') {
+        if (!punto) return;
+        parar();
+        mirarA(gente.find((p) => Math.hypot(p.x - punto.x, p.y - punto.y) < 0.05) ?? punto);
+        pintar();
+        return;
+      }
+      // La cabeza se mueve aunque no tenga ruedas.
+      if (MIRADA[accion] || GESTOS[accion]) {
+        parar();
+        if (MIRADA[accion]) mirada = MIRADA[accion];
+        else cabecear = { tipo: accion, t: 0 };
+        pintar();
+        return;
+      }
+      if (!bot?.cuerpo.ruedas || accion === 'ninguna') return;
       leccion = null;
+      if (accion === 'bailar') return moverse('baile');
+      if (accion === 'girar') return moverse('giro');
       if (accion === 'ir_punto') {
         if (!punto) return;
         paseo = 0;
@@ -441,8 +571,16 @@ export function crearAula({ contar, guardar, ensenarOrden, importar }) {
         dejarPelota();
         if (sim.volcado) montar();
         const meta = sim.mundo.meta, { x, y } = sim.mundo.pelotas[0];
+        // Para llevarla hace falta alguien: quien diga la respuesta o, si se le está enseñando, el más cercano.
+        const cerca = (p) => Math.hypot(p.x - sim.x, p.y - sim.y);
+        const hacia = accion !== 'traer_pelota' ? null : punto ?? [...gente].sort((a, b) => cerca(a) - cerca(b))[0];
+        if (accion === 'traer_pelota' && !hacia) return;
         irSolo({ x, y }); // con meta, no lo devuelve a la salida
         juego = { quiere: PELOTA[accion], toques: 0, meta };
+        if (hacia) {
+          juego.hacia = { x: hacia.x, y: hacia.y };
+          alLlegar = gente.find((p) => Math.hypot(p.x - hacia.x, p.y - hacia.y) < 0.05) ?? null;
+        }
         return;
       }
       irSolo(SITIO[accion] ? sim.mundo.sitios[SITIO[accion]] : alAzar());

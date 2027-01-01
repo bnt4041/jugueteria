@@ -49,6 +49,8 @@ export function crearAlmacen(raiz) {
     biblioteca: (id) => aparte(id, 'biblioteca.json'),
     muestras: (id) => aparte(id, 'vista.json'),
     guardarMuestras: (id, muestras) => escribir(id, 'vista.json', muestras),
+    sesiones: (id) => aparte(id, 'sesiones.json'),
+    guardarSesiones: (id, sesiones) => escribir(id, 'sesiones.json', sesiones),
     guardarBiblioteca: (id, documentos) => escribir(id, 'biblioteca.json', documentos),
 
     /** Todos, o solo los que se han asignado a un correo. */
@@ -84,6 +86,29 @@ export function crearAlmacen(raiz) {
       });
       colas.set(id, turno.catch(() => {}));
       return turno;
+    },
+
+    /** Las últimas entradas de su diario, de la más antigua a la más reciente. */
+    async leerDiario(id, max = 500) {
+      let texto = '';
+      try {
+        texto = await readFile(join(carpeta(id), 'diario.jsonl'), 'utf8');
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      return texto.split('\n').filter(Boolean).slice(-max).flatMap((linea) => {
+        try {
+          return [JSON.parse(linea)];
+        } catch {
+          return []; // una línea a medias no tumba el resto
+        }
+      });
+    },
+
+    /** Para un bot traído de fuera: sus líneas tal cual. */
+    async guardarDiario(id, lineas) {
+      await mkdir(carpeta(id), { recursive: true });
+      await writeFile(join(carpeta(id), 'diario.jsonl'), lineas.map((l) => `${l}\n`).join(''), 'utf8');
     },
 
     async diario(id, entrada) {

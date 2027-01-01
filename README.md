@@ -29,7 +29,7 @@ docker compose up -d
 ```
 
 Levanta cuatro servicios, todos accesibles solo desde este PC: **ollama** (el modelo), **boca**
-(Piper, texto a voz), **oido** (Whisper, voz a texto) y **vista** (caras y objetos). La primera vez
+(Piper, texto a voz), **oido** (Whisper `small`, voz a texto) y **vista** (caras y objetos). La primera vez
 construir descarga Python y los modelos de voz y de vista, y hay que bajar el que charla (unos 2 GB):
 
 ```powershell
@@ -66,14 +66,17 @@ rampa y sorpresa. Todo se calcula en el navegador, sin instalar nada.
   conoce, lo dice. Se enseña en el escenario en el que estés y cada sitio es de ese escenario; la puerta,
   la ventana, la base y la pelota solo están en el cuarto. Va por palabras: «al lado de la tele» no sirve
   para «junto a la tele».
-- **Entrenar:** de serie solo sabe ir derecho. Al entrenar, una red pequeña aprende a corregir ese
+- **Pestañas:** a la derecha del cuarto, «Hablar», «Moverse» (mandarlo a un sitio, las flechas y practicar)
+  y «Memoria» (lo que está por aprobar, recuerdos, órdenes y carácter). Lo que se toca poco del cuarto
+  (personas, mover cosas, importar, datos) está en «Preparar el cuarto».
+- **Practicar:** de serie solo sabe ir derecho. Al practicar, una red pequeña aprende a corregir ese
   instinto probando miles de intentos en mundos que cambian. Al acabar se examina en 100 mundos que no
   ha visto y decides si se queda con lo aprendido. Se guarda por escenario, en su ficha.
 - **Carácter:** la timidez le hace dejar más espacio y la curiosidad, ir más deprisa. Al hablar de cómo
   le ha ido, propone un recuerdo y un cambio de carácter, que esperan tu aprobación.
 - **Cuerpo:** sin ruedas no se mueve y sin cámara va a ciegas.
 - **Tu habitación:** el cuaderno `kaggle/video-a-escenario.ipynb` saca de un vídeo un `escenario.json`
-  aproximado, que se trae con «Importar». Usa la gráfica gratuita de Kaggle, así que el vídeo sale de tu PC:
+  aproximado, que se trae con «Preparar el cuarto» → «Importar cuarto». Usa la gráfica gratuita de Kaggle, así que el vídeo sale de tu PC:
   grábalo sin personas ni fotos, y déjalo en privado. El código está en `kaggle/escenario.py`; tras
   cambiarlo, `node kaggle/montar.mjs`.
 - **Pantalla completa:** el escenario solo, con sus mandos. La videollamada sigue flotando encima y se
@@ -102,7 +105,7 @@ Las caras se comparan con SFace y los objetos con DINOv2. Se guardan unos númer
 nombre. La cámara solo se analiza cuando preguntas o enseñas algo. No sirve para identificar con
 seguridad: puede confundirse.
 
-Si además Ollama tiene `gemma3:4b`, describe lo que no le han enseñado. Necesita una versión de Ollama
+Si además Ollama tiene `qwen3.5:2b`, describe lo que no le han enseñado. Necesita una versión de Ollama
 reciente (con la 0.24 no se puede descargar).
 
 ## Cerebros
@@ -170,8 +173,9 @@ desmarca **Interrumpirle**.
 
 ## Internet
 
-Apagado de serie. Si el bot lo tiene y se le pide («¿qué es…?», «busca…»), consulta Wikipedia:
-sale del PC solo el tema. Lo leído se usa en la respuesta y se guarda en su biblioteca si alguien
+Apagado de serie. Si el bot lo tiene y se le pide («¿qué es…?», «busca…», «noticias de…»), consulta
+Wikipedia o el buscador propio (el servicio `buscador`, SearXNG, que pregunta a varios): sale del PC
+solo el tema. Lo leído se usa en la respuesta y se guarda en su biblioteca si alguien
 lo aprueba. «Leer página web» lo lanza siempre una persona y no abre direcciones de la red local.
 El modelo nunca elige direcciones.
 

@@ -103,6 +103,9 @@ JUGUETERIA_ADMIN=tu@correo.com   # varios, separados por comas
 - El administrador ve todos los bots, los crea y dice quién usa cada uno (Taller → «Quién puede usarlo»).
 - Los demás no crean bots y solo ven los que se les asignen. En ellos pueden hablar, entrenar y editar.
 - Quien entra queda apuntado en `datos/usuarios.json`.
+- En la sala **IA** se ponen las claves de los proveedores por API (quedan en `datos/claves.json`) y en **Consumo**
+  se ve lo que gasta cada robot y cada persona (`datos/uso.jsonl`). La copia de `datos/` incluye las claves: guárdala
+  como un secreto.
 
 - En la raíz sale la portada (`web/portada/`), y la aplicación pasa a `/jugar`. Para que se vea sin entrar, el
   inicio de sesión tiene que dejar pasar solo `/`, `/portada/*`, `/favicon.svg`, `/privacidad` y `/cookies`.

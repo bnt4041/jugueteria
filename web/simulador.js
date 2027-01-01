@@ -183,6 +183,40 @@ export function crearMundo(escenario, semilla = 1, { variar = false } = {}) {
   return m;
 }
 
+// --- Personas ----------------------------------------------------------------
+
+/** Estatura de un niño, para que quepa en el cuarto. Lo que estorba de una persona son los pies. */
+export const PERSONA = { r: 0.1, alto: 1.15 };
+export const MAX_PERSONAS = 4;
+
+/** Las pone en el mundo: se ven y se tropieza con ellas. Sustituye a las que hubiera. */
+export function ponerPersonas(mundo, personas) {
+  mundo.gente = personas;
+  mundo.solidos = mundo.solidos.filter((s) => !s.persona);
+  for (const { x, y } of personas) mundo.solidos.push({ tipo: 'bote', x, y, r: PERSONA.r, cos: 1, sen: 0, abarca: PERSONA.r, persona: true });
+}
+
+/** ¿Cabe alguien ahí, sin pisar muebles, pelota ni robot? */
+export function cabePersona(mundo, { x, y }, robot) {
+  return Math.abs(x) < mundo.ancho / 2 && Math.abs(y) < mundo.fondo / 2 && hueco(mundo, x, y) > PERSONA.r + 0.05
+    && Math.hypot(x - robot.x, y - robot.y) > 0.4 && mundo.pelotas.every((p) => Math.hypot(x - p.x, y - p.y) > PERSONA.r + p.r + 0.05);
+}
+
+/** Un sitio libre para alguien: si puede ser delante del robot, para que le vea llegar. */
+export function sitioPersona(mundo, robot, azar = Math.random) {
+  for (const lejos of [0.9, 1.2, 0.7]) {
+    for (const giro of [0, 0.5, -0.5, 1, -1]) {
+      const p = { x: robot.x + Math.cos(robot.rumbo + giro) * lejos, y: robot.y + Math.sin(robot.rumbo + giro) * lejos };
+      if (cabePersona(mundo, p, robot)) return p;
+    }
+  }
+  for (let i = 0; i < 300; i++) {
+    const p = { x: (azar() - 0.5) * (mundo.ancho - 0.3), y: (azar() - 0.5) * (mundo.fondo - 0.3) };
+    if (cabePersona(mundo, p, robot)) return p;
+  }
+  return null;
+}
+
 // --- Geometría ---------------------------------------------------------------
 
 /** Distancia de un punto a un sólido y hacia dónde apartarse de él. */
@@ -428,6 +462,7 @@ export function decidir(sim, pesos, { camara = true, prisa = 1 } = {}, previa = 
  * hasta darle esos toques. Devuelve la orden y marca `juego.fin` al terminar.
  */
 export function aPorLaPelota(sim, juego, pesos, opciones, previa) {
+  if (juego.hacia) return llevarPelota(sim, juego, opciones, previa);
   const p = sim.mundo.pelotas[0];
   sim.mundo.meta = { ...sim.mundo.meta, x: p.x, y: p.y };
   const lejos = Math.hypot(p.x - sim.x, p.y - sim.y);
@@ -445,6 +480,49 @@ export function aPorLaPelota(sim, juego, pesos, opciones, previa) {
   }
   juego.rapidez = rapidez;
   return juego.fin ? orden : sortear(sim, juego, orden, lejos, opciones.camara);
+}
+
+/**
+ * Lleva la pelota hasta `juego.hacia` empujándola: no tiene brazos. Primero se pone detrás,
+ * rodeándola si hace falta, y luego va contra ella. Marca `juego.fin` cuando ha llegado.
+ */
+function llevarPelota(sim, juego, opciones, previa) {
+  const p = sim.mundo.pelotas[0], { hacia } = juego;
+  const falta = Math.hypot(hacia.x - p.x, hacia.y - p.y);
+  juego.fin = falta < 0.3;
+  if (juego.fin) return { avance: 0, giro: 0 };
+  const recto = Math.atan2(hacia.y - p.y, hacia.x - p.x);
+  const cabe = (x, y) => Math.abs(x) < sim.mundo.ancho / 2 && Math.abs(y) < sim.mundo.fondo / 2 && hueco(sim.mundo, x, y) > 0.1;
+  // Pegada a una pared no cabe detrás: entonces empuja de lado hasta despegarla.
+  const detras = (desvio) => ({ a: recto + desvio, x: p.x - Math.cos(recto + desvio) * 0.24, y: p.y - Math.sin(recto + desvio) * 0.24 });
+  const sitio = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2].map(detras).find((s) => cabe(s.x, s.y)) ?? detras(0);
+
+  const dx = p.x - sim.x, dy = p.y - sim.y, lejos = Math.hypot(dx, dy);
+  const alaPelota = Math.atan2(dy, dx), desviado = angulo(alaPelota - sitio.a);
+  juego.empuja = lejos < 0.4 && Math.abs(desviado) < (juego.empuja ? 0.8 : 0.35);
+  let rumbo, avance, margen;
+  if (juego.empuja) {
+    // Se abre un poco hacia el lado que endereza el tiro.
+    rumbo = alaPelota + limitar(desviado, -0.5, 0.5);
+    avance = falta > 0.7 ? 0.55 : 0.35;
+    margen = falta;
+  } else {
+    let { x, y } = sitio;
+    // Si está del lado al que tiene que ir, la rodea por un costado para no llevársela al revés.
+    const ux = Math.cos(sitio.a), uy = Math.sin(sitio.a);
+    if (lejos < 0.5 && -(dx * ux + dy * uy) > -0.1) {
+      const lado = ux * -dy - uy * -dx >= 0 ? 1 : -1;
+      const costado = (s) => ({ x: p.x - uy * 0.28 * s - ux * 0.12, y: p.y + ux * 0.28 * s - uy * 0.12 });
+      ({ x, y } = cabe(costado(lado).x, costado(lado).y) ? costado(lado) : costado(-lado));
+    }
+    margen = Math.hypot(x - sim.x, y - sim.y);
+    rumbo = Math.atan2(y - sim.y, x - sim.x);
+    avance = 0.25 + 0.5 * Math.min(1, margen / 0.4);
+  }
+  const error = angulo(rumbo - sim.rumbo);
+  const orden = { avance: Math.abs(error) > 1 ? 0 : avance * Math.cos(error), giro: limitar(error * 1.8, -1, 1) };
+  orden.avance = previa.avance + limitar(orden.avance - previa.avance, -0.2, 0.2);
+  return sortear(sim, juego, orden, margen, opciones.camara);
 }
 
 /**

@@ -1,0 +1,18 @@
+# Buscador propio de la Juguetería. Solo lo usa el portal, por la red interna.
+use_default_settings:
+  engines:
+    remove:
+      - wikinews   # trae noticias viejas que no vienen a cuento
+      - wikipedia  # ya la consulta el portal directamente
+      - wikidata
+      - ahmia      # no carga y no hace falta
+
+server:
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 2   # filtro estricto
+  formats:
+    - html
+    - json         # es lo que lee el portal

@@ -15,8 +15,12 @@
       <button type="button" data-sala="taller"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h6M13 6h4M9 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M3 14h2M9 14h8M5 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/></svg>Taller</button>
       <button type="button" data-sala="cuerpo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg>Cuerpo</button>
       <button type="button" data-sala="aula"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 7.5 10 4l8 3.5-8 3.5zM5 9v4.5c3 2.500 7 2.500 10 0V9"/></svg>Aula</button>
+      <button type="button" data-sala="entrenos"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5h10v13H5zM7.5 8l1.5 1.500L12 6.500M7.5 13h5"/></svg>Entrenos</button>
       <button type="button" data-sala="biblioteca"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5C8 3.5 5 3.5 3 4.5v11c2-1 5-1 7 .5c2-1.5 5-1.5 7-.5v-11c-2-1-5-1-7 .5zM10 5v11"/></svg>Biblioteca</button>
       <button type="button" data-sala="mundo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 3.5l7 6M5 8.5V16h10V8.5"/></svg>Mundo</button>
+      <button type="button" data-sala="ia" class="admin" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6h8v8H6zM8 6V3M12 6V3M8 17v-3M12 17v-3M6 8H3M6 12H3M17 8h-3M17 12h-3"/></svg>IA</button>
+      <button type="button" data-sala="consumo" class="admin" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17h14M5.5 17v-5M10 17V5M14.5 17V9"/></svg>Consumo</button>
+      <button type="button" data-sala="registros" class="admin" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5h10M7 10h10M7 15h10M3 5h.5M3 10h.5M3 15h.5"/></svg>Registros</button>
     </nav>
     <button id="nuevo" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Nuevo bot</button>
     <div class="ajustes">
@@ -32,6 +36,15 @@
     <p id="error" role="alert" hidden></p>
     <section id="taller" hidden>
       <p id="sin-bots" class="tarjeta" hidden></p>
+      <form id="traer" class="tarjeta formulario" hidden>
+        <h2>¿Ya lo tienes entrenado en otro ordenador?</h2>
+        <p class="nota">En la carpeta de aquella Juguetería, entra en <code>datos/bots/</code>, abre la carpeta del robot y elige a la vez todos sus archivos: <code>ficha.json</code> y, si están, <code>diario.jsonl</code>, <code>biblioteca.json</code> y <code>vista.json</code>.</p>
+        <div class="fila">
+          <input type="file" id="traer-archivos" accept=".json,.jsonl" multiple required aria-label="Archivos del robot">
+          <button type="submit" class="principal">Traerlo</button>
+        </div>
+        <p id="traer-nota" class="nota" role="status"></p>
+      </form>
       <form id="ficha" class="tarjeta formulario">
         <h2 id="titulo-ficha">Diseña tu bot</h2>
         <label>Nombre <input name="nombre" maxlength="30" required autocomplete="off"></label>
@@ -51,7 +64,7 @@
         <fieldset id="f-rasgos"><legend>Carácter de partida</legend></fieldset>
         <fieldset id="f-cuerpo"><legend>Cuerpo</legend></fieldset>
         <label>Cuerpo para imprimir <select name="diseno"><option value="">Ninguno</option></select></label>
-        <p class="nota">Con internet puede consultar Wikipedia cuando le preguntes. El tema sale de tu PC y puede traer contenido para adultos.</p>
+        <p class="nota">Con internet puede buscar y consultar Wikipedia cuando le preguntes. Sale solo el tema, y puede traer contenido para adultos.</p>
         <label>Reglas que nunca rompe (una por línea)
           <textarea name="reglas" rows="4"></textarea>
         </label>
@@ -81,18 +94,29 @@
       </div>
     </section>
 
-    <section id="aula" hidden>
+    <section id="aula" data-pestana="hablar" hidden>
       <div id="practica" class="tarjeta">
-        <div class="fila">
+        <div class="fila barra-cuarto">
           <label>Escenario <select id="v-escenario"></select></label>
-          <button type="button" id="v-importar" title="Trae el escenario.json que saca el cuaderno de Kaggle">Importar</button>
-          <input type="file" id="v-archivo" accept=".json" hidden>
-          <button type="button" id="v-cambiar">Cambiar cosas de sitio</button>
           <label>Cámara
             <select id="v-camara"><option value="cuarto">Todo</option><option value="seguir">Detrás de él</option><option value="ojos">Sus ojos</option></select>
           </label>
-          <label class="pieza"><input type="checkbox" id="v-rayos" checked> Lo que ve</label>
+          <button type="button" id="v-preparar" aria-expanded="false" aria-controls="v-ajustes">Preparar el cuarto</button>
           <button type="button" id="v-completo">Pantalla completa</button>
+        </div>
+        <div id="v-ajustes" hidden>
+          <form id="v-gente" class="fila">
+            <input name="nombre" maxlength="24" placeholder="Nombre" aria-label="Nombre de la persona" autocomplete="off">
+            <button id="v-persona-mas">Añadir persona</button>
+            <span id="v-personas" class="fila"></span>
+          </form>
+          <div class="fila">
+            <button type="button" id="v-cambiar">Cambiar cosas de sitio</button>
+            <button type="button" id="v-importar" title="Trae el escenario.json que saca el cuaderno de Kaggle">Importar cuarto</button>
+            <input type="file" id="v-archivo" accept=".json" hidden>
+            <label class="pieza"><input type="checkbox" id="v-rayos" checked> Marcar lo que ve</label>
+          </div>
+          <dl id="v-datos"></dl>
         </div>
         <div id="v-leccion" hidden>
           <p id="l-texto" role="status"></p>
@@ -105,32 +129,28 @@
               <option value="ir_base">Ir a su base</option>
               <option value="ir_pelota">Ir a la pelota</option>
               <option value="jugar_pelota">Jugar con la pelota</option>
+              <option value="traer_pelota">Traer la pelota</option>
               <option value="pasear">Pasear</option>
               <option value="ninguna">No moverse</option>
             </select>
             <button type="button" id="l-cancelar">Cancelar</button>
           </div>
         </div>
-        <canvas id="v-lienzo" tabindex="0" aria-label="Entorno virtual en 3D. Con el foco aquí, conduce con las flechas o W A S D."></canvas>
+        <div id="v-ventana">
+          <canvas id="v-lienzo" tabindex="0" aria-label="Entorno virtual en 3D. Con el foco aquí, conduce con las flechas o W A S D."></canvas>
+          <figure id="v-mini" hidden><canvas width="360" height="240" role="img" aria-label="Lo que ven sus ojos"></canvas><figcaption>Sus ojos</figcaption></figure>
+        </div>
         <p id="v-nota" class="nota"></p>
-        <dl id="v-datos"></dl>
         <div class="mandos">
           <div id="v-mandos">
             <button type="button" data-tecla="avanzar" aria-label="Avanzar">▲</button>
             <button type="button" data-tecla="izquierda" aria-label="Girar a la izquierda">◀</button>
             <button type="button" data-tecla="atras" aria-label="Retroceder">▼</button>
             <button type="button" data-tecla="derecha" aria-label="Girar a la derecha">▶</button>
-            <button type="button" id="v-solo" class="principal">Que vaya solo</button>
+            <button type="button" id="v-solo">Que vaya solo</button>
           </div>
-          <div class="fila">
-            <button type="button" id="v-empujar">Empujón</button>
-            <button type="button" id="v-empezar">Volver a empezar</button>
-          </div>
-          <div id="v-sitios" class="fila" role="group" aria-label="Mandarlo a un sitio">
-            <button type="button" data-sitio="puerta">A la puerta</button>
-            <button type="button" data-sitio="ventana">A la ventana</button>
-            <button type="button" data-sitio="base">A su base</button>
-          </div>
+          <button type="button" id="v-empujar">Empujón</button>
+          <button type="button" id="v-empezar">Volver a empezar</button>
         </div>
         <div id="v-resultado" class="fila" role="status"></div>
       </div>
@@ -162,6 +182,21 @@
           <button type="button" id="colgar" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 12.5c-1.2-1.2-1.2-2.6 0-3.3a9 9 0 0 1 11 0c1.2.7 1.2 2.1 0 3.3l-1.6-.6-.4-2.4a7 7 0 0 0-7 0l-.4 2.4z"/></svg>Colgar</button>
         </div>
         <p class="estado" data-estado role="status"></p>
+        <div id="pestanas" role="tablist">
+          <button type="button" role="tab" data-pestana="hablar" aria-selected="true">Hablar</button>
+          <button type="button" role="tab" data-pestana="moverse" aria-selected="false">Moverse</button>
+          <button type="button" role="tab" data-pestana="memoria" aria-selected="false">Memoria <b id="p-avisos"></b></button>
+        </div>
+        <div class="pestana" role="tabpanel" data-pestana="hablar">
+        <form id="s-empezar" class="fila sesion">
+          <input name="texto" maxlength="120" placeholder="¿Qué vais a entrenar?" aria-label="Objetivo de la sesión" autocomplete="off" required hidden>
+          <button type="submit">Empezar sesión de entreno</button>
+        </form>
+        <div id="s-abierta" class="fila sesion" hidden>
+          <p id="s-resumen"></p>
+          <button type="button" id="s-terminar">Terminar sesión</button>
+        </div>
+        <p id="s-hecho" class="nota" role="status" hidden></p>
         <ol id="charla" aria-live="polite"></ol>
         <form id="hablar">
           <input name="texto" maxlength="500" placeholder="Cuéntale algo" aria-label="Mensaje" autocomplete="off" required>
@@ -171,26 +206,29 @@
             <button type="button" id="conversar" aria-pressed="false" class="solo-icono" title="Conversar con voz" aria-label="Conversar con voz"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2a2 2 0 0 1 2 2v3.6a2 2 0 1 1-4 0V5.2a2 2 0 0 1 2-2M5.8 9a4.2 4.2 0 0 0 8.4 0M10 13.2V16.5"/></svg></button>
             <button type="button" id="camara" aria-pressed="false" class="solo-icono" title="Encender la cámara" aria-label="Encender la cámara"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.8h3.2l1.3-1.8h5l1.3 1.8H17v8.4H3zM12.3 11a2.3 2.3 0 1 1-4.6 0a2.3 2.3 0 1 1 4.6 0"/></svg></button>
             <button type="button" id="adjuntar" class="solo-icono" title="Adjuntar una foto o un documento" aria-label="Adjuntar una foto o un documento"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.2 8.6 9 12.8a2 2 0 1 1-2.8-2.8l4.9-4.9a3 3 0 0 1 4.2 4.2l-5 5"/></svg></button>
+            <button type="button" id="parar-musica" hidden>Parar la música</button>
           </div>
           <input type="file" id="adjunto" accept="image/*,.txt,.md,.markdown,.csv,.json,.html,.htm" hidden>
         </form>
-      </div>
-      <div class="columna">
-        <div class="tarjeta" id="entrenar">
-          <h2>Entrenar</h2>
-          <p id="e-estado" role="status"></p>
-          <div id="e-curva" hidden>
-            <p class="nota">Llegadas sin chocar, en 50 mundos de examen</p>
-            <div id="e-dibujo"></div>
-            <details><summary>Ver los datos</summary><table><thead><tr><th>Ronda</th><th>Sin chocar</th></tr></thead><tbody id="e-tabla"></tbody></table></details>
+        </div>
+        <div class="pestana" role="tabpanel" data-pestana="moverse" hidden>
+          <h2>Mándalo a un sitio</h2>
+          <div id="v-sitios" class="fila" role="group" aria-label="Mandarlo a un sitio">
+            <button type="button" data-sitio="puerta">A la puerta</button>
+            <button type="button" data-sitio="ventana">A la ventana</button>
+            <button type="button" data-sitio="base">A su base</button>
           </div>
+          <p class="nota">También puedes pulsar en el suelo del cuarto, o conducirlo con las flechas de debajo.</p>
+        <div class="tarjeta" id="entrenar">
+          <h2>Que aprenda a moverse</h2>
+          <p id="e-estado" role="status"></p>
           <div class="fila">
             <label>Duración
               <select id="e-rondas"><option value="20">Rápido, 20 rondas</option><option value="60" selected>Normal, 60 rondas</option><option value="150">Largo, 150 rondas</option></select>
             </label>
-            <button type="button" id="e-ir" class="principal">Entrenar</button>
+            <button type="button" id="e-ir" class="principal">Practicar</button>
             <button type="button" id="e-parar" hidden>Parar ya</button>
-            <button type="button" id="e-olvidar" hidden>Olvidar lo entrenado</button>
+            <button type="button" id="e-olvidar" hidden>Olvidar lo practicado</button>
           </div>
           <div id="e-decidir" class="fila" hidden>
             <button type="button" id="e-guardar" class="principal">Quedarse con lo aprendido</button>
@@ -199,35 +237,34 @@
           </div>
           <p class="nota">Su carácter se nota: si es tímido deja más espacio, si es curioso va más deprisa.</p>
         </div>
-      </div>
-      <div class="columna">
-        <div class="tarjeta">
-          <h2>Carácter</h2>
-          <div id="barras"></div>
-          <p id="aciertos" class="nota"></p>
-          <ul id="cambios" class="lista"></ul>
         </div>
-      </div>
-      <div class="columna">
-        <div class="tarjeta">
-          <h2>Cree haber aprendido</h2>
-          <ul id="pendientes" class="lista"></ul>
-        </div>
-        <div class="tarjeta">
-          <h2>A quién y qué conoce</h2>
-          <ul id="vistos" class="lista"></ul>
-        </div>
-        <div class="tarjeta">
-          <h2>Órdenes que le has enseñado</h2>
-          <ul id="ordenes" class="lista"></ul>
-        </div>
-        <div class="tarjeta">
-          <h2>Recuerdos</h2>
-          <form id="ensenar" class="fila">
-            <input name="texto" maxlength="240" placeholder="La abuela se llama Carmen" aria-label="Enseñar algo" autocomplete="off" required>
-            <button type="submit">Enseñar</button>
-          </form>
-          <ul id="recuerdos" class="lista"></ul>
+        <div class="pestana" role="tabpanel" data-pestana="memoria" hidden>
+          <div class="tarjeta">
+            <h2>Por aprobar</h2>
+            <ul id="pendientes" class="lista"></ul>
+          </div>
+          <div class="tarjeta">
+            <h2>Recuerdos</h2>
+            <form id="ensenar" class="fila">
+              <input name="texto" maxlength="240" placeholder="La abuela se llama Carmen" aria-label="Enseñar algo" autocomplete="off" required>
+              <button type="submit">Enseñar</button>
+            </form>
+            <ul id="recuerdos" class="lista"></ul>
+          </div>
+          <div class="tarjeta">
+            <h2>A quién y qué conoce</h2>
+            <ul id="vistos" class="lista"></ul>
+          </div>
+          <div class="tarjeta">
+            <h2>Órdenes que le has enseñado</h2>
+            <ul id="ordenes" class="lista"></ul>
+          </div>
+          <div class="tarjeta">
+            <h2>Carácter</h2>
+            <div id="barras"></div>
+            <p id="aciertos" class="nota"></p>
+            <ul id="cambios" class="lista"></ul>
+          </div>
         </div>
       </div>
     </section>
@@ -276,6 +313,132 @@
           <div id="piezas"></div>
         </div>
         <p class="nota">Lo que pasa aquí es un ensayo: pesa la mitad que lo vivido en el Aula.</p>
+      </div>
+    </section>
+
+    <section id="ia" class="dos" hidden>
+      <div class="columna">
+        <form id="ia-ajustes" class="tarjeta formulario">
+          <h2>Para todos los robots</h2>
+          <label>Quién contesta <select name="proveedor"></select></label>
+          <label id="ia-externo" hidden>Modelo del proveedor <input name="externo" autocomplete="off"></label>
+          <p id="ia-aviso" class="aviso" hidden></p>
+          <label>Modelo de este servidor <select name="modelo"></select></label>
+          <label class="rango"><span>Creatividad</span><input type="range" name="temperatura" min="0" max="1.5" step="0.1"><output></output></label>
+          <label>Recuerdos que tiene presentes en cada respuesta <input type="number" name="recuerdos" min="0" max="100" required></label>
+          <label>Lo que saben todos <textarea name="instrucciones" rows="6" maxlength="4000" placeholder="La Juguetería es un taller de robots de compañía. Si alguien está triste, escucha antes de proponer nada."></textarea></label>
+          <label>Reglas que ninguno rompe (una por línea) <textarea name="reglas" rows="4" placeholder="No des consejos médicos: di que se lo cuenten a una persona adulta."></textarea></label>
+          <div class="fila">
+            <button type="submit" class="principal">Guardar</button>
+            <span id="ia-guardado" class="nota" role="status"></span>
+          </div>
+        </form>
+        <div class="tarjeta">
+          <h2>Por robot</h2>
+          <p class="nota">Para que uno use otro modelo que los demás.</p>
+          <ul id="ia-robots" class="filas"></ul>
+        </div>
+      </div>
+      <div class="columna">
+        <div class="tarjeta">
+          <h2>Servicios</h2>
+          <ul id="ia-servicios" class="lista"></ul>
+        </div>
+        <div class="tarjeta">
+          <h2>Proveedores por API</h2>
+          <p class="nota">La clave se guarda en el servidor y no se vuelve a enseñar. Cada respuesta se paga a ese proveedor.</p>
+          <div id="ia-proveedores"></div>
+        </div>
+        <div class="tarjeta">
+          <h2>Modelos en este servidor</h2>
+          <p id="ia-memoria" class="nota"></p>
+          <ul id="ia-modelos" class="lista"></ul>
+          <h3>Para descargar</h3>
+          <ul id="ia-catalogo" class="lista alta"></ul>
+          <form id="ia-bajar" class="fila">
+            <input name="nombre" placeholder="Otro: qwen2.5:7b o hf.co/autor/modelo" aria-label="Nombre del modelo en Ollama o Hugging Face" autocomplete="off" required>
+            <button type="submit">Descargar</button>
+          </form>
+          <p id="ia-descarga" class="nota" role="status" hidden></p>
+        </div>
+      </div>
+      <details class="tarjeta ancha">
+        <summary>Ver lo que lee el modelo antes de contestar</summary>
+        <label>Robot <select id="ia-bot"></select></label>
+        <pre id="ia-lee"></pre>
+      </details>
+    </section>
+
+    <section id="consumo" hidden>
+      <div class="tarjeta">
+        <div class="fila">
+          <select id="u-mes" aria-label="Mes"></select>
+          <button type="button" id="u-recargar">Actualizar</button>
+          <button type="button" id="u-csv">Descargar CSV</button>
+        </div>
+        <p id="u-total" class="total" role="status"></p>
+        <p class="nota">Solo cuenta desde que existe este contador. El coste es orientativo: manda la factura del proveedor. Lo que contesta este servidor no cuesta dinero.</p>
+      </div>
+      <div class="tarjeta">
+        <h2>Por robot</h2>
+        <div class="rueda"><table id="u-bots"></table></div>
+      </div>
+      <div class="tarjeta">
+        <h2>Por persona</h2>
+        <div class="rueda"><table id="u-personas"></table></div>
+      </div>
+      <div class="tarjeta">
+        <h2>Por modelo</h2>
+        <div class="rueda"><table id="u-modelos"></table></div>
+      </div>
+      <div class="tarjeta" id="u-precios-caja">
+        <h2>Precios</h2>
+        <p class="nota">Dólares por millón de tokens, de los modelos usados este mes. Los de Claude vienen puestos (10 de diciembre de 2026); el resto, cópialos de la tarifa del proveedor. OpenRouter dice él lo que cuesta.</p>
+        <ul id="u-precios" class="filas"></ul>
+      </div>
+    </section>
+
+    <section id="entrenos" class="dos" hidden>
+      <div class="tarjeta">
+        <h2 id="en-titulo">Sesiones</h2>
+        <ul id="en-sesiones" class="sesiones"></ul>
+      </div>
+      <div class="columna">
+        <div class="tarjeta de-admin">
+          <h2>Recetas por revisar</h2>
+          <p class="nota">Al compartir una, la usan todos los robots. Comprueba que no lleve nombres ni cosas de nadie.</p>
+          <ul id="en-borradores" class="recetas"></ul>
+        </div>
+        <div class="tarjeta de-admin">
+          <h2>Recetas compartidas</h2>
+          <ul id="en-compartidas" class="lista"></ul>
+        </div>
+        <div class="tarjeta de-admin">
+          <h2>Por programar</h2>
+          <ul id="en-pendientes" class="lista"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="registros" hidden>
+      <div class="tarjeta">
+        <h2>Personas</h2>
+        <div class="rueda">
+          <table>
+            <thead><tr><th>Correo</th><th>Primera vez</th><th>Última vez</th><th>Sus robots</th></tr></thead>
+            <tbody id="r-personas"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <h2>Lo que ha pasado</h2>
+        <div class="fila">
+          <select id="r-persona" aria-label="Persona"></select>
+          <select id="r-bot" aria-label="Robot"></select>
+          <button type="button" id="r-recargar">Actualizar</button>
+        </div>
+        <p id="r-cuantas" class="nota" role="status"></p>
+        <ol id="r-entradas"></ol>
       </div>
     </section>
   </main>

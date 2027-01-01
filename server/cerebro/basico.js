@@ -14,12 +14,21 @@ const plano = (t) => t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,
 const palabras = (t) => plano(t).split(/[^a-z0-9ñ]+/).filter((p) => p.length > 3 && !VACIAS.has(p));
 const salida = (texto, emocion, rasgo, extra = {}) => ({ texto, emocion, rasgo, accion: 'ninguna', ...extra });
 
-const GUSTO = /\b(?:me gustan?|me encantan?)\s+(?:mucho\s+)?([^.!?,;]{2,60})/i;
+const GUSTO = /\b((?:no|tampoco|nunca)\s+)?me\s+(?:gustan?|encantan?)\s+(?:mucho\s+|nada\s+)?([^.!?,;]{2,60})/i;
+const RECUERDA = /\b(?:recuerda|acu[eé]rdate de|apunta)\s+que\s+([^.!?]{4,160})/i;
+/** Cosas que alguien cuenta de sí: cómo se llama, quién es quién, sus favoritos, su edad. */
+const DE_SI = /\b(me llamo\s+\p{L}{2,30}|mis?\s+[\p{L} ]{2,30}?\s+se llaman?\s+[^.!?,;]{2,40}|mi\s+(?:cumplea[nñ]os|\p{L}+\s+(?:favorit|preferid)[oa])\s+es\s+[^.!?,;]{2,40}|tengo\s+\d{1,2}\s+a[nñ]os)/iu;
 
-/** Lo que se puede aprender sin modelo: «me gusta X». */
+/**
+ * Lo que merece recordarse de lo que ha dicho la persona, o nada. Sale de sus palabras y no del
+ * modelo: los modelos pequeños, si se les pide que apunten algo, se lo inventan.
+ */
 export function aprendizajeEvidente(dicho) {
-  const cosa = dicho.match(GUSTO)?.[1].trim();
-  return cosa && `A mi persona le gusta: ${cosa}`;
+  const afirmado = dicho.replace(/¿[^?]*\?/g, ' ').replace(/[^.!?]*\?/g, ' ');
+  const encargo = afirmado.match(RECUERDA)?.[1] ?? afirmado.match(DE_SI)?.[1];
+  if (encargo) return `Me ha dicho: «${encargo.trim()}»`;
+  const [, no, cosa] = afirmado.match(GUSTO) ?? [];
+  return cosa && `A mi persona ${no ? 'no ' : ''}le gusta: ${cosa.trim()}`;
 }
 
 const LUGARES = { puerta: 'ir_puerta', ventana: 'ir_ventana', base: 'ir_base' };
@@ -45,11 +54,10 @@ function charla(ficha, dicho, consulta = [], nota, acciones = []) {
   }
   if (/como te llamas|quien eres/.test(t)) return salida(`Soy ${ficha.nombre}.`, 'alegre', 'carino');
 
-  const cosa = dicho.match(GUSTO)?.[1].trim();
-  if (cosa) {
-    return salida(`¡Anda! Así que ${cosa}. Me lo quiero aprender.`, 'alegre', 'curiosidad', {
-      aprendizaje: aprendizajeEvidente(dicho),
-    });
+  const aprendizaje = aprendizajeEvidente(dicho);
+  if (aprendizaje) {
+    const [, no, cosa] = dicho.match(GUSTO) ?? [];
+    return salida(cosa ? `¡Anda! Así que ${no ? 'no: ' : ''}${cosa.trim()}. Me lo quiero aprender.` : '¡Anda! Me lo quiero aprender.', 'alegre', 'curiosidad', { aprendizaje });
   }
   if (/que (recuerdas|sabes de mi|has aprendido)/.test(t)) {
     const ultimos = ficha.recuerdos.slice(-3).map((r) => r.texto);

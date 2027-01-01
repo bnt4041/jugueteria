@@ -43,7 +43,9 @@ export function senalar(ficha, muestras, mirada) {
 
 /** Guarda otra foto de alguien o de algo. Devuelve el conocido y las muestras que quedan. */
 export function aprender(ficha, muestras, { nombre, tipo, foto }, mirada) {
-  const limpio = texto(nombre, 40, 'el nombre');
+  // En la casilla de enseñar se escribe a veces «me llamo Ana»: el nombre es «Ana».
+  const solo = typeof nombre === 'string' ? nombre.replace(/^\s*(esto es|este es|esta es|yo soy|soy|me llamo)\s+/i, '').replace(/[¿?¡!.…]+/g, ' ').trim() : nombre;
+  const limpio = texto(solo, 40, 'el nombre');
   if (!TIPOS.includes(tipo)) throw new Invalido('No sé si es una persona o un objeto.');
   if (tipo === 'persona' && !mirada.caras.length) throw new Invalido('No veo ninguna cara. Acércate y mira a la cámara.');
 
@@ -88,9 +90,38 @@ const FORMAS = [
   [`${ENTRADA}(?:este|esta|ese|esa|ésta|éste) es\\s+(.+)$`, null],
   [`${ENTRADA}(?:él|ella) es\\s+(.+)$`, 'persona'],
   [`${ENTRADA}te presento a\\s+(.+)$`, 'persona'],
-  [`${ENTRADA}(?:soy|me llamo)\\s+(.+)$`, 'soy'],
+  [`${ENTRADA}(?:yo\\s+)?(?:soy|me llamo)\\s+(.+)$`, 'soy'],
 ].map(([patron, tipo]) => [new RegExp(patron, 'iu'), tipo]);
 const FAMILIA = /^(papa|mama|abuela|abuelo|tia|tio|prima|primo)$/;
+/** Lo que puede venir solo y con mayúscula sin ser el nombre de nadie. */
+const NO_ES_NOMBRE = new Set(('si no hola adios vale gracias claro nada nadie bien mal ok okay perfecto genial para calla silencio '
+  + 'yo tu el ella esto eso aqui que quien como cuando donde por ya ahora espera oye mira venga bueno nunca siempre').split(' '));
+
+const esNombre = (nombre) => nombre.split(/\s+/).every((p) => !NO_ES_NOMBRE.has(plano(p)) && (/^\p{Lu}/u.test(p) || FAMILIA.test(plano(p))));
+
+/** «Beni.», «Es Ana»: la contestación a «¿cómo te llamas?». `bot` es como se llama él, que no vale. */
+export function nombreSuelto(frase, bot = '') {
+  if (/[?¿]/.test(frase)) return null;
+  const nombre = frase.replace(/[¡!.…]+/g, ' ').trim()
+    .replace(/^(?:(?:pues|mira|vale|sí|si|es|yo|soy|me llamo)(?:\s*,\s*|\s+))+/iu, '');
+  const palabras = nombre.split(/\s+/);
+  if (!/^\p{L}+(?:\s+\p{L}+)?$/u.test(nombre) || nombre.length > 40 || plano(nombre) === plano(bot)) return null;
+  return palabras.length <= 2 && esNombre(nombre) ? nombre : null;
+}
+
+/**
+ * «Guarda mi cara», «recuerda que soy Ana», «guarda la cara de Beni». Devuelve `null` si no va de eso
+ * y `{ nombre: null }` si pide que la guarde sin decir de quién es.
+ */
+export function pideGuardarCara(frase) {
+  const t = plano(frase);
+  const verbo = /\b(graba|grabes|grabar|grabarme|grabame|guarda|guardes|guardar|guardarme|guardame|recuerda|recuerdes|recordar|recordarme|recuerdame|memoriza|memorices|memorizar|aprende|aprendas|aprender|aprendete|registra|registres|registrar|reconozcas|quedate con)\b/;
+  if (!verbo.test(t) || /\bno\s+(?:me\s+)?(?:grab|guard|recuerd|aprend|memoriz|registr)/.test(t)) return null;
+  const limpia = frase.replace(/[¿?¡!.…]+/g, ' ').trim();
+  const nombre = limpia.match(/(?:\b(?:soy|me llamo)|\b(?:cara|rostro) de)\s+(\p{L}+(?:\s+\p{Lu}\p{L}+)?)\s*$/iu)?.[1];
+  if (nombre && nombre.length <= 40 && esNombre(nombre)) return { nombre };
+  return /\b(mi|la|esta) (cara|rostro)\b/.test(t) ? { nombre: null } : null;
+}
 
 /**
  * «Esto es mi taza», «este es papá», «soy Ana». `tipo` queda a `null` cuando depende de si hay
